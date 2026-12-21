@@ -9,6 +9,9 @@
 // "Bir harcamanın geri ödemesi" işaretlenip harcama seçilirse o harcamadan düşer (Özet'te net görünür).
 // Mağaza iadesi: harcamayı düzenlerken "İade aldım" → para harcamanın yapıldığı hesaba (kart dahil) ya da
 // kart dışı bir hesaba girer, harcamadan düşer. Taksitli harcamada bütün taksitlerin toplamına kadar iade girilebilir.
+// Taksitli harcamanın iadesi kartın kendisine girerse (1.5.4) toplam iade taksit sayısına bölünür: her taksidin yanına
+// kendi payı yazılır (iadeGrup ile bağlı ayrı iade kayıtları). Geçmiş taksitlerin payı iade gününde, gelecek taksitlerinki
+// o taksidin gününde karta girer. Düzenleme ve silme bütün grubu birlikte değiştirir.
 // =====================================================
 
 let F = null; // açık formun durumu
@@ -63,7 +66,9 @@ function kayitDuzenle(kayitId) {
   if (k.bagliHavale) return havaleDuzenle(k.bagliHavale);
   if (k.bagliKayit) { const ana = D.kayitlar.find(x => x.id === k.bagliKayit); if (ana) k = ana; }
   if (k.tip === "iade") {
-    F = { tip: "havale", yeni: false, kayitId: k.id, iade: true, tutar: kutuyaYaz(k.tutar), grupId: giderGruplari()[0].id, kalemId: null, hesapId: k.hesapId, taksit: 1,
+    const grup = iadeGrubu(k);
+    if (grup.length > 1) k = grup.find(x => x.tarih === grup.reduce((m, x) => x.tarih < m ? x.tarih : m, grup[0].tarih)) || k;
+    F = { tip: "havale", yeni: false, kayitId: k.id, iade: true, tutar: kutuyaYaz(y2(grup.reduce((t, x) => t + x.tutar, 0))), grupId: giderGruplari()[0].id, kalemId: null, hesapId: k.hesapId, taksit: 1,
       tarih: k.tarih, saat: k.saat || "", not: k.not || "", kaynak: "baskasindan", hedef: k.hesapId, ucretVar: false, ucret: "",
       geriOdeme: !!k.iadeKayitId, iadeKayitId: k.iadeKayitId || null, magaza: !!k.magaza, yeniKalem: null, hata: "", uyari: "", onaylandi: false, silOnay: false };
     return panelAc(kayitPaneli);
@@ -219,6 +224,8 @@ function havaleAlanlari() {
     g += cipSatiri(F.magaza ? "Paranın girdiği hesap" : "Nereye", iadeHedefleri().map(h => cip(esc(h.ad), h.id === F.hedef, 'data-is="kayit-hedef" data-id="' + h.id + '"')).join(""));
     if (!F.magaza) g += '<label class="onay-kutusu"><input type="checkbox" data-is="kayit-geri-odeme"' + (F.geriOdeme ? " checked" : "") + '><span class="kare" aria-hidden="true"></span><span>Bir harcamanın geri ödemesi</span></label>';
     if (F.geriOdeme) g += geriOdemeListesi();
+    const bol = iadeBolunur();
+    if (bol) g += '<div class="bilgi-yazi">İade ' + bol.length + " taksite eşit bölünür. Geçmiş taksitlerin payı bugün, sonrakilerin payı kendi gününde karta girer.</div>";
     return g;
   }
   const hedefler = kisiCip("Başkasına", F.hedef === "baskasina", 'data-is="kayit-hedef" data-id="baskasina"') +
@@ -238,7 +245,7 @@ function kaydetAltYazi() {
     if (F.tip === "gider" && F.taksit > 1) { const t = tutarOku(F.tutar); if (t > 0) return F.taksit + " × " + tl(y2(t / F.taksit)); }
     return "";
   }
-  if (F.kaynak === "baskasindan") return "";
+  if (F.kaynak === "baskasindan") { const bol = iadeBolunur(), t = tutarOku(F.tutar); return bol && t > 0 ? bol.length + " × " + tl(y2(t / bol.length)) : ""; }
   const t = tutarOku(F.tutar), u = F.ucretVar ? tutarOku(F.ucret) : 0;
   if (!(t > 0) || !u) return "";
   return ayrilma(hesapAdi(F.kaynak)) + " " + tl(t + u) + " düşecek";
@@ -512,6 +519,7 @@ TIK["kayit-sil"] = () => {
       const silinecek = new Set([k.id]);
       if (k.taksitGrup) D.kayitlar.forEach(x => { if (x.taksitGrup === k.taksitGrup) silinecek.add(x.id); });
       if (k.ucretKayitId) silinecek.add(k.ucretKayitId);
+      iadeGrubu(k).forEach(x => silinecek.add(x.id));
       D.kayitlar = D.kayitlar.filter(x => !silinecek.has(x.id));
     }
   }
@@ -532,7 +540,7 @@ function geriOdemeListesi() {
   const sinir = gunEkle(bugun(), -90);
   const goruldu = new Set();
   let l = D.kayitlar.filter(k => k.tip === "gider" && k.tarih >= sinir && k.tarih <= bugun() && !k.bagliHavale && !k.bagliKayit &&
-    (k.id === F.iadeKayitId || iadeToplami(k.id, F.kayitId) < harcamaToplami(k) - 0.004))
+    (k.id === F.iadeKayitId || iadeToplami(k.id, duzenlenenIadeler()) < harcamaToplami(k) - 0.004))
     .sort((a, b) => (b.tarih + (b.saat || "")).localeCompare(a.tarih + (a.saat || ""))).filter(k => k.id !== F.iadeKayitId)
     // Taksitli harcama listede bir kez görünür
     .filter(k => !k.taksitGrup || (!goruldu.has(k.taksitGrup) && goruldu.add(k.taksitGrup))).slice(0, 15);
@@ -542,12 +550,30 @@ function geriOdemeListesi() {
   if (!l.length) return '<div class="bilgi-yazi">Son 90 günde harcama yok.</div>';
   return '<div class="alan"><div class="etiket">' + (F.magaza ? "İade edilen harcama" : secili ? "Seçilen harcama · değiştirmek için dokun" : "Hangi harcama") + '</div><div class="kutu" role="radiogroup">' + l.map(k => {
     const ad = k.baskasina && k.not && k.kalemId === KALEM_BASKASINA ? k.not : kalemAdi(k);
-    const geri = iadeToplami(k.id, F.kayitId);
+    const geri = iadeToplami(k.id, duzenlenenIadeler());
     const secili = F.iadeKayitId === k.id;
     return '<button type="button" role="radio" aria-checked="' + secili + '" class="satir" data-is="kayit-iade-sec" data-id="' + k.id + '">' + radyo(secili) +
       '<span class="ana"><b>' + esc(ad) + "</b><small>" + esc(kisaTarih(k.tarih) + " · " + hesapAdi(k.hesapId) + (k.taksitGrup ? " · " + k.taksitSayisi + " taksit" : "") + (geri ? " · " + tl(geri) + " geri ödendi" : "") + (k.not && !k.baskasina ? " · " + k.not : "")) +
       '</small></span><span class="tutar">' + tl(harcamaToplami(k)) + "</span></button>";
   }).join("") + "</div></div>";
+}
+// Taksitli iadenin bütün parçaları (bölünmemişse sadece kendisi)
+function iadeGrubu(k) {
+  if (!k || k.tip !== "iade") return [];
+  return k.iadeGrup ? D.kayitlar.filter(x => x.tip === "iade" && x.iadeGrup === k.iadeGrup) : [k];
+}
+// Düzenlenen iadenin (grubuyla) kayıt kimlikleri
+function duzenlenenIadeler() {
+  const k = F.kayitId ? D.kayitlar.find(x => x.id === F.kayitId) : null;
+  return new Set(iadeGrubu(k).map(x => x.id));
+}
+// Mağaza iadesi taksitli harcamanın kendi kartına giriyorsa taksitler (sırayla), değilse null
+function iadeBolunur() {
+  if (!F || !F.magaza || !F.geriOdeme) return null;
+  const h = D.kayitlar.find(k => k.id === F.iadeKayitId);
+  if (!h || !h.taksitGrup || F.hedef !== h.hesapId || !kartMi(hesapBul(h.hesapId))) return null;
+  const l = harcamaParcalari(h).sort((a, b) => (a.taksitNo || 0) - (b.taksitNo || 0) || a.tarih.localeCompare(b.tarih));
+  return l.length > 1 ? l : null;
 }
 function iadeKaydet(tutar) {
   const hedef = hesapBul(F.hedef);
@@ -556,10 +582,26 @@ function iadeKaydet(tutar) {
   if (F.geriOdeme) {
     bagli = D.kayitlar.find(k => k.id === F.iadeKayitId);
     if (!bagli) return hataGoster(F.magaza ? "İade edilen harcama bulunamadı." : "Geri ödenen harcamayı seç.");
-    const kalan = y2(harcamaToplami(bagli) - iadeToplami(bagli.id, F.kayitId));
+    const kalan = y2(harcamaToplami(bagli) - iadeToplami(bagli.id, duzenlenenIadeler()));
     if (tutar > kalan + 0.004) return hataGoster((F.magaza ? "İade" : "Geri ödeme") + ", harcamanın kalan tutarından (" + tl(kalan) + ") fazla olamaz.");
   }
+  // Düzenlenen grup önce kaldırılır, sonra yeniden yazılır
+  const eskiler = duzenlenenIadeler();
+  const parcalar = iadeBolunur();
+  if (parcalar) {
+    D.kayitlar = D.kayitlar.filter(x => !eskiler.has(x.id));
+    const grupId = uid(), n = parcalar.length, pay = Math.floor(tutar / n * 100) / 100;
+    parcalar.forEach((p, i) => D.kayitlar.push({
+      id: i === 0 && F.kayitId ? F.kayitId : uid(), tip: "iade", magaza: true, kalemId: null, kalemAd: "İade", grupId: "", grupAd: "",
+      hesapId: hedef.id, tutar: i === n - 1 ? y2(tutar - pay * (n - 1)) : pay, tarih: p.tarih > F.tarih ? p.tarih : F.tarih, saat: p.tarih > F.tarih ? "" : F.saat,
+      not: F.not.trim(), iadeKayitId: p.id, iadeGrup: grupId, iadeTaksit: p.taksitNo || i + 1
+    }));
+    kaydet("kayitlar");
+    return kaydedildi();
+  }
+  if (eskiler.size > 1) D.kayitlar = D.kayitlar.filter(x => x.id === F.kayitId || !eskiler.has(x.id));
   const k = F.kayitId ? D.kayitlar.find(x => x.id === F.kayitId) : { id: uid() };
+  delete k.iadeGrup; delete k.iadeTaksit;
   if (F.magaza) k.magaza = true; else delete k.magaza;
   Object.assign(k, { tip: "iade", kalemId: null, kalemAd: iadeAdi(k), grupId: "", grupAd: "", hesapId: hedef.id, tutar, tarih: F.tarih, saat: F.saat, not: F.not.trim(), iadeKayitId: bagli ? bagli.id : null });
   if (!F.kayitId) D.kayitlar.push(k);

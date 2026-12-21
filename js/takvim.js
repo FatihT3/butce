@@ -197,7 +197,7 @@ TIK["yedek-sayfa"] = () => { UI.sekme = "ayarlar"; UI.yigin = []; altSayfaAc({ t
 // Başkasından gelen para / iade satırı (gelir sayılmaz; bağlıysa hangi harcamanın geri ödemesi olduğu yazar)
 function iadeSatiri(k, tarihli) {
   const h = iadeHarcamasi(k);
-  const alt = (tarihli ? kisaTarih(k.tarih) + " · " : "") + hesapAdi(k.hesapId) + (h ? " · " + kalemAdi(h) + (k.magaza ? " iadesi" : " geri ödemesi") : "") + (k.not ? " · " + k.not : "");
+  const alt = (tarihli ? kisaTarih(k.tarih) + " · " : "") + hesapAdi(k.hesapId) + (h ? " · " + kalemAdi(h) + (k.iadeTaksit && h.taksitSayisi ? " " + k.iadeTaksit + "/" + h.taksitSayisi + ". taksit" : "") + (k.magaza ? " iadesi" : " geri ödemesi") : "") + (k.not ? " · " + k.not : "");
   return '<button type="button" class="satir" data-is="kayit-duzenle" data-id="' + k.id + '"><span class="ana"><b>' + esc(iadeAdi(k)) + '</b><small>' + esc(alt) +
     '</small></span><span class="tutar">+' + tl(k.tutar) + "</span></button>";
 }

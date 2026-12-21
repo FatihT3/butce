@@ -407,7 +407,13 @@ const harcamaToplami = k => y2(harcamaParcalari(k).reduce((t, x) => t + x.tutar,
 function iadeToplami(kayitId, haric) {
   const k = D.kayitlar.find(x => x.id === kayitId);
   const idler = new Set(k ? harcamaParcalari(k).map(x => x.id) : [kayitId]);
-  return y2(D.kayitlar.reduce((t, i) => t + (i.tip === "iade" && idler.has(i.iadeKayitId) && i.id !== haric ? i.tutar : 0), 0));
+  const disari = i => haric instanceof Set ? haric.has(i.id) : i.id === haric; // haric: kimlik ya da kimlik kümesi (taksitli iade grubu)
+  return y2(D.kayitlar.reduce((t, i) => t + (i.tip === "iade" && idler.has(i.iadeKayitId) && !disari(i) ? i.tutar : 0), 0));
+}
+// Satırda gösterilecek iade: taksite bölünmüş iade varsa sadece o taksidin payı, yoksa harcamanın bütün iadesi
+function satirIadesi(k) {
+  const pay = D.kayitlar.reduce((t, i) => t + (i.tip === "iade" && i.iadeTaksit && i.iadeKayitId === k.id ? i.tutar : 0), 0);
+  return pay > 0 ? y2(pay) : iadeToplami(k.id);
 }
 // Bütün düşümler: [{ i (iade kaydı), h (harcama), iadeSatiri (true: "İadeler" satırında, iadenin günü), tarih, grupId, kalem, d }]
 function iadeDusumleri() {
