@@ -45,7 +45,8 @@ Object.assign(SIMGE_YOLLARI, {
 TIK["ayar-ac"] = el => altSayfaAc({ tip: el.dataset.tip, k: el.dataset.k });
 TIK["hepsini-sil"] = () => {
   if (Date.now() - _silZaman > 5000) { _silZaman = Date.now(); bildir("Bütün veriler silinecek. 5 saniye içinde tekrar dokun."); ciz(); setTimeout(() => ciz(), 5100); return; }
-  Object.keys(localStorage).filter(k => k.startsWith("sifir_")).forEach(k => localStorage.removeItem(k));
+  // Eski uygulamadan aktarma bir kez yapılır: silince eski veriler geri gelmesin (1.5.3)
+  Object.keys(localStorage).filter(k => k.startsWith("sifir_") && k !== "sifir_eskiAktarildi").forEach(k => localStorage.removeItem(k));
   location.reload();
 };
 
