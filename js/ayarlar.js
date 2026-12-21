@@ -118,7 +118,7 @@ ALT_SAYFALAR.kategori = function (s) {
     html += D.kategoriler.gider.map(g =>
       '<div class="bolum"><div class="bolum-baslik"><button type="button" style="background:none;border:none;padding:0;color:inherit;font:inherit;display:flex;align-items:center;gap:8px" data-is="grup-ac" data-id="' + g.id + '">' +
       '<span class="renk-kare" style="background:' + grupRengi(g.id) + '"></span>' + esc(g.ad) + "</button>" +
-      '<button type="button" style="background:none;border:none;color:var(--vurgu);font:inherit;font-weight:600;padding:0" data-is="kalem-yeni" data-grup="' + g.id + '">+ Kalem</button></div>' +
+      '<button type="button" style="background:none;border:none;color:var(--vurgu);font:inherit;font-weight:600;padding:0" data-is="grup-ac" data-id="' + g.id + '">Düzenle</button></div>' +
       '<div class="kutu">' + (g.kalemler.length ? g.kalemler.map(kalemSatiri).join("") : '<div class="bos-durum" style="padding:14px">Kalem yok</div>') + "</div></div>").join("") +
       '<button type="button" class="ekle-dugme" data-is="grup-yeni">' + simge("arti", "#7AA7FF", 20, 2) + "Grup ekle</button>";
   }
@@ -194,23 +194,64 @@ function grupFormu(grup) {
 TIK["grup-yeni"] = () => grupFormu(null);
 TIK["grup-ac"] = el => {
   const g = grupBul(el.dataset.id);
-  const kayitVar = D.kayitlar.some(k => k.grupId === g.id);
+  if (!g) return;
+  let silOnay = false;
+  const kayitSay = () => D.kayitlar.filter(k => k.grupId === g.id).length;
   panelAc(() => ({
-    baslik: g.ad, altBaslik: g.kalemler.length + " kalem",
-    govde: '<div class="kutu">' + ayarSatiri("duzenle", "Adını değiştir", "", 'data-is="grup-ad"') +
+    baslik: g.ad, altBaslik: g.kalemler.length + " kalem · " + kayitSay() + " kayıt",
+    govde: '<div class="kutu">' + ayarSatiri("arti", "Yeni kalem ekle", "", 'data-is="grup-kalem-yeni"') + ayarSatiri("duzenle", "Adını değiştir", "", 'data-is="grup-ad"') +
       '<button type="button" class="satir" data-is="grup-renk">' + '<span class="renk-kare" style="width:20px;height:20px;border-radius:6px;background:' + grupRengi(g.id) + '"></span><span class="ana"><b>Rengi</b></span>' + simge("sag", "#9AA3B2", 18) + "</button>" +
-      (g.id === "diger" ? "" : ayarSatiri("sil", "Grubu sil", "", 'data-is="grup-sil"', "#FF8A7A")) + "</div>" +
-      (g.id === "diger" ? '<div class="bilgi-yazi">Diğer grubu silinemez.</div>' : '<div class="bilgi-yazi">' + (kayitVar || g.kalemler.length ? "Grup boş değilse silinemez; önce kalemlerini sil ya da başka kalemlerle birleştir." : "") + "</div>")
+      (g.id === "diger" ? "" : ayarSatiri("sil", silOnay ? "Silmek için tekrar dokun" : "Grubu sil", "", 'data-is="grup-sil"', "#FF8A7A")) + "</div>" +
+      (g.id === "diger" ? '<div class="bilgi-yazi">Diğer grubu silinemez.</div>' : g.kalemler.length ? '<div class="bilgi-yazi">Grubu silerken kalemleri ve kayıtları seçtiğin başka bir gruba taşınır, hiçbir kayıt kaybolmaz.</div>' : "")
   }));
+  TIK["grup-kalem-yeni"] = () => { panelKapat(); TIK["kalem-yeni"]({ dataset: { grup: g.id } }); };
   TIK["grup-renk"] = () => { panelKapat(); grupFormu(g); };
-  TIK["grup-ad"] = () => { panelKapat(); adSor("Grubun adı", g.ad, ad => { if (!ad) return "Adı yaz."; g.ad = ad; D.kayitlar.forEach(k => { if (k.grupId === g.id) k.grupAd = ad; }); kaydet("kategoriler", "kayitlar"); }); };
+  TIK["grup-ad"] = () => { panelKapat(); adSor("Grubun adı", g.ad, ad => { if (!ad) return "Adı yaz."; g.ad = ad; D.kayitlar.forEach(k => { if (k.grupId === g.id) k.grupAd = ad; }); D.tekrarlar.forEach(k => { if (k.grupId === g.id) k.grupAd = ad; }); kaydet("kategoriler", "kayitlar", "tekrarlar"); }); };
   TIK["grup-sil"] = () => {
-    if (g.kalemler.length || kayitVar) return bildir("Grup boş değil.");
-    D.kategoriler.gider = D.kategoriler.gider.filter(x => x.id !== g.id);
-    delete D.ayarlar.butceler[g.id];
-    kaydet("kategoriler", "ayarlar"); panelKapat(); ciz();
+    if (g.id === "diger") return;
+    // Boş grup: iki dokunuşla silinir
+    if (!g.kalemler.length && !kayitSay() && !D.tekrarlar.some(t => t.grupId === g.id)) {
+      if (!silOnay) { silOnay = true; return panelTazele(); }
+      grupuKaldir(g); panelKapat(); ciz(); return bildir(g.ad + " silindi");
+    }
+    // Dolu grup: kalemler ve kayıtlar başka gruba taşınır
+    panelKapat();
+    grupTasiSor(g);
   };
 };
+function grupuKaldir(g) {
+  D.kategoriler.gider = D.kategoriler.gider.filter(x => x.id !== g.id);
+  if (D.ayarlar.butceler) delete D.ayarlar.butceler[g.id];
+  kaydet("kategoriler", "ayarlar");
+}
+// Silinen grubun kalemleri hedef gruba geçer; hedefte aynı adlı kalem varsa onunla birleşir
+function grupTasiSor(g) {
+  const hedefler = D.kategoriler.gider.filter(x => x.id !== g.id);
+  panelAc(() => ({
+    baslik: g.ad + " silinsin", altBaslik: "Kalemler hangi gruba taşınsın?",
+    govde: '<div class="kutu">' + hedefler.map(h => '<button type="button" class="satir" data-is="grup-tasi" data-id="' + h.id + '"><span class="renk-kare" style="width:20px;height:20px;border-radius:6px;background:' + grupRengi(h.id) + '"></span><span class="ana"><b>' + esc(h.ad) + "</b><small>" + h.kalemler.length + " kalem</small></span>" + simge("sag", "#9AA3B2", 18) + "</button>").join("") + "</div>" +
+      '<div class="bilgi-yazi">' + g.kalemler.length + " kalem ve bütün kayıtları seçtiğin gruba geçer, sonra " + esc(g.ad) + " silinir. Aynı adlı kalem varsa birleşir.</div>"
+  }));
+  TIK["grup-tasi"] = el => {
+    const h = grupBul(el.dataset.id);
+    if (!h) return;
+    const esle = {};
+    g.kalemler.forEach(k => {
+      const ayni = h.kalemler.find(x => normal(x.ad) === normal(k.ad));
+      if (ayni) esle[k.id] = ayni; else { h.kalemler.push(k); esle[k.id] = k; }
+    });
+    const tasi = x => {
+      if (x.grupId !== g.id && !esle[x.kalemId]) return;
+      const k = esle[x.kalemId];
+      Object.assign(x, { grupId: h.id, grupAd: h.ad }, k ? { kalemId: k.id, kalemAd: k.ad } : {});
+    };
+    D.kayitlar.forEach(tasi); D.tekrarlar.forEach(tasi);
+    if (D.ayarlar.isyerleri) Object.keys(D.ayarlar.isyerleri).forEach(a => { const k = esle[D.ayarlar.isyerleri[a]]; if (k) D.ayarlar.isyerleri[a] = k.id; });
+    grupuKaldir(g);
+    kaydet("kayitlar", "tekrarlar", "kategoriler", "ayarlar");
+    panelKapat(); ciz(); bildir(g.ad + " silindi, kalemleri " + h.ad + " grubuna geçti");
+  };
+}
 TIK["kalem-ac"] = el => {
   const b = kalemBul(el.dataset.id);
   if (!b) return;
