@@ -1,3 +1,5 @@
-# butce
+# Bütçe
 
-Ev bütçesi uygulaması (PWA): gelirler, giderler, borçlar ve birikimler. Veriler sadece telefonda saklanır.
+Ev bütçesi uygulaması (iPhone için ana ekran web uygulaması). Veriler sadece telefonda saklanır.
+
+Kullanmak için Safari'de aç → Paylaş → "Ana Ekrana Ekle".

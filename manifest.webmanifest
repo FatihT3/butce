@@ -1,0 +1,9 @@
+{
+  "name": "Bütçe",
+  "short_name": "Bütçe",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0D0F13",
+  "theme_color": "#0D0F13",
+  "icons": [{ "src": "icon.png", "sizes": "180x180", "type": "image/png" }]
+}

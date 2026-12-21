@@ -1,61 +1,23 @@
-// =====================================================
-// Bütçe — çevrimdışı çalışma (service worker)
-// Uygulama dosyalarını telefonda saklar; internet yokken de açılır.
-//
-// - Uygulama sayfası: önce internetten (en güncel sürüm gelsin), internet yoksa
-//   ya da 4 sn içinde cevap gelmezse telefondaki kopyadan.
-// Kayıtlar bu dosyayla ilgili değildir; onlar localStorage'da durur.
-// =====================================================
-const ONBELLEK = "butce-v1";
-const UYGULAMA_DOSYALARI = ["./", "./index.html", "./icon.png"];
+// Çevrimdışı çalışma: dosyalar önbelleğe alınır, önce önbellekten açılır, arkada tazelenir.
+// Her güncellemede SURUM değişir; eski önbellek silinir.
+const SURUM = "sifir-1.5";
+const DOSYALAR = ["./", "index.html", "app.css", "manifest.webmanifest", "icon.png",
+  "js/temel.js", "js/veri.js", "js/ui.js", "js/kayit.js", "js/takvim.js", "js/hesaplar.js", "js/ozet.js",
+  "js/borc.js", "js/birikim.js", "js/tekrar.js", "js/abonelik.js", "js/etiket.js", "js/ekstre.js", "lib/pdf.min.js", "lib/pdf.worker.min.js", "js/ayarlar.js", "js/yedek.js", "js/ana.js"];
 
-// Kurulum: uygulama dosyalarını sakla
-self.addEventListener("install", olay => {
-  olay.waitUntil(caches.open(ONBELLEK).then(c => c.addAll(UYGULAMA_DOSYALARI)));
-  self.skipWaiting();
+self.addEventListener("install", e => {
+  e.waitUntil(caches.open(SURUM).then(c => c.addAll(DOSYALAR)).then(() => self.skipWaiting()));
 });
-
-// Etkinleşme: eski sürüm önbelleklerini sil
-self.addEventListener("activate", olay => {
-  olay.waitUntil(
-    caches.keys()
-      .then(adlar => Promise.all(adlar.filter(a => a !== ONBELLEK).map(a => caches.delete(a))))
-      .then(() => self.clients.claim())
-  );
+self.addEventListener("activate", e => {
+  e.waitUntil(caches.keys().then(k => Promise.all(k.filter(a => a !== SURUM).map(a => caches.delete(a)))).then(() => self.clients.claim()));
 });
-
-// İnternetten dene; süre dolarsa ya da hata olursa saklanan kopyayı ver
-function oncelikInternet(istek) {
-  return new Promise(tamam => {
-    let bitti = false;
-    const yedegeDon = () => {
-      if (bitti) return;
-      caches.match(istek, { ignoreSearch: true }).then(kopya => {
-        if (kopya && !bitti) { bitti = true; tamam(kopya); }
-      });
-    };
-    const zamanlayici = setTimeout(yedegeDon, 4000);
-
-    fetch(istek).then(cevap => {
-      clearTimeout(zamanlayici);
-      if (cevap && cevap.ok) {
-        const kopya = cevap.clone();
-        caches.open(ONBELLEK).then(c => c.put(istek, kopya));
-      }
-      if (!bitti) { bitti = true; tamam(cevap); }
-    }).catch(() => {
-      clearTimeout(zamanlayici);
-      caches.match(istek, { ignoreSearch: true }).then(kopya => {
-        if (!bitti) { bitti = true; tamam(kopya || Response.error()); }
-      });
-    });
-  });
-}
-
-self.addEventListener("fetch", olay => {
-  const istek = olay.request;
-  if (istek.method !== "GET") return;
-  if (new URL(istek.url).origin === self.location.origin) {
-    olay.respondWith(oncelikInternet(istek));
-  }
+self.addEventListener("fetch", e => {
+  if (e.request.method !== "GET" || new URL(e.request.url).origin !== location.origin) return;
+  e.respondWith(caches.match(e.request).then(var_ => {
+    const ag = fetch(e.request).then(c => {
+      if (c && c.ok) { const kopya = c.clone(); caches.open(SURUM).then(o => o.put(e.request, kopya)); }
+      return c;
+    }).catch(() => var_);
+    return var_ || ag;
+  }));
 });
