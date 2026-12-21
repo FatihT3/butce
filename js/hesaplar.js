@@ -93,6 +93,10 @@ function hareketSatiri(m) {
     const ad = m.giden ? (kartMi(hesapBul(t.hedef)) ? yonelme(hesapAdi(t.hedef)) + " ödeme" : yonelme(hesapAdi(t.hedef)) + " havale") : ayrilma(hesapAdi(t.kaynak)) + " gelen";
     return satirHtml(ad, uzunTarih(t.tarih) + " · Havale", m.miktar, 'data-is="havale-duzenle" data-id="' + t.id + '"', planli);
   }
+  // Birikim ve borç hareketleri (1.5.4: önceden yanlışlıkla "Bankayla eşitleme" yazıyordu)
+  if (m.tur === "birikim") return satirHtml((m.miktar < 0 ? "Birikime yatırıldı: " : "Birikimden çekildi: ") + m.s.ad, uzunTarih(m.tarih) + " · Birikim", m.miktar, 'data-is="birikim-ac" data-id="' + m.s.id + '"', planli);
+  if (m.tur === "borcodeme") return satirHtml("Borç ödemesi: " + m.b.ad, uzunTarih(m.tarih) + " · Borç", m.miktar, 'data-is="borc-ac" data-id="' + m.b.id + '"', planli);
+  if (m.tur === "borcgiris") return satirHtml("Borç alındı: " + m.b.ad, uzunTarih(m.tarih) + " · Borç", m.miktar, 'data-is="borc-ac" data-id="' + m.b.id + '"', planli);
   return satirHtml("Bankayla eşitleme", uzunTarih(m.tarih) + " · Düzeltme", m.miktar, 'data-is="esitleme-bilgi"', planli);
 }
 TIK["esitleme-bilgi"] = () => bildir("Eşitlemeleri Ayarlar › Eşitlemeler’den gidere ya da gelire çevirebilirsin.");
