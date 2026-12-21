@@ -12,7 +12,7 @@ function hesapSimgesi(h) {
 
 EKRANLAR.hesaplar = function () {
   const nv = netVarlik();
-  let html = '<div class="baslik-buyuk">Hesaplar</div><div class="yigin">' + netVarlikKarti(nv);
+  let html = '<div class="yigin">' + netVarlikKarti(nv);
   D.hesaplar.basliklar.forEach(bs => {
     const l = tumHesaplar().filter(h => h.baslikId === bs.id);
     if (!l.length && bs.tur !== "kart") return;

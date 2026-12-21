@@ -1,6 +1,6 @@
 // Çevrimdışı çalışma: dosyalar önbelleğe alınır, önce önbellekten açılır, arkada tazelenir.
 // Her güncellemede SURUM değişir; eski önbellek silinir.
-const SURUM = "sifir-1.5";
+const SURUM = "sifir-1.5.1";
 const DOSYALAR = ["./", "index.html", "app.css", "manifest.webmanifest", "icon.png",
   "js/temel.js", "js/veri.js", "js/ui.js", "js/kayit.js", "js/takvim.js", "js/hesaplar.js", "js/ozet.js",
   "js/borc.js", "js/birikim.js", "js/tekrar.js", "js/abonelik.js", "js/etiket.js", "js/ekstre.js", "lib/pdf.min.js", "lib/pdf.worker.min.js", "js/ayarlar.js", "js/yedek.js", "js/ana.js"];

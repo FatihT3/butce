@@ -14,7 +14,7 @@ let _silZaman = 0;
 EKRANLAR.ayarlar = function () {
   const butceSay = Object.keys(D.ayarlar.butceler || {}).filter(k => D.ayarlar.butceler[k] > 0).length;
   const silOnay = Date.now() - _silZaman < 5000;
-  return '<div class="baslik-buyuk">Ayarlar</div><div class="yigin">' +
+  return '<div class="yigin">' +
     '<div class="bolum"><div class="bolum-baslik"><span>İşlemler</span></div><div class="kutu">' +
     ayarSatiri("ara", "Kayıt ara", "", 'data-is="ayar-ac" data-tip="ara"') +
     ayarSatiri("takvim", "Dönem ayrıntıları", ekliGun(donemGunu()), 'data-is="ayar-ac" data-tip="donem"') +

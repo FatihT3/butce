@@ -85,12 +85,38 @@ function ciz(kaydirmaSifirla) {
       '<div class="orta"><b>' + esc(s.baslik) + "</b>" + (s.altBaslik ? "<small>" + esc(s.altBaslik) + "</small>" : "") + "</div>" +
       (s.sag || '<div style="width:44px"></div>') + "</div>" + s.govde + (s.sabitAlt ? '<div class="sabit-alt-dugmeler">' + s.sabitAlt + "</div>" : "");
   } else {
-    sayfa.innerHTML = (EKRANLAR[UI.sekme] || (() => '<div class="bos-durum">Bu bölüm bir sonraki aşamada gelecek.</div>'))();
+    sayfa.classList.add("sekme-sayfa");
+    sayfa.innerHTML = sekmeUstCiz() + (EKRANLAR[UI.sekme] || (() => '<div class="bos-durum">Bu bölüm bir sonraki aşamada gelecek.</div>'))();
     altMenuCiz();
   }
   if (kaydirmaSifirla) window.scrollTo(0, 0);
   // Açık panel varsa onu da tazele
   if (UI.paneller.length) panelTazele();
+}
+
+// ---------- Sekmelerin sabit üst barı: sayfa adı + dönem (Takvim ve Özet'te oklarla değişir) ----------
+function sekmeUstBilgi() {
+  const ad = (SEKMELER.find(x => x[0] === UI.sekme) || [, ""])[1];
+  const ayYaz = ay => donemGunu() !== 1 ? ayAdi(ay) : "";
+  if (UI.sekme === "takvim") {
+    const ay = UI.takvimAy || buDonemAyi(), ar = donemAraligi(ay);
+    return { ad, ana: ar.metin, alt: ayYaz(ay), kaydir: "takvim-kaydir", bugun: ay !== buDonemAyi() ? "takvim-bugun" : "" };
+  }
+  if (UI.sekme === "ozet") {
+    const o = UI.ozet, ar = ozetAraligi();
+    const ileriYok = o.mod === "ay" ? ayKaydir(o.ay, 0) >= ayKaydir(buDonemAyi(), 12) : o.yil >= +bugun().slice(0, 4) + 1;
+    return { ad, ana: o.mod === "ay" ? donemAraligi(o.ay).metin : ar.baslik, alt: o.mod === "ay" ? ayYaz(o.ay) : "", kaydir: "ozet-kaydir", ileriYok };
+  }
+  const ay = buDonemAyi();
+  return { ad, ana: donemAraligi(ay).metin, alt: ayYaz(ay) };
+}
+function sekmeUstCiz() {
+  const b = sekmeUstBilgi();
+  const ok = (n, et) => b.kaydir ? '<button type="button" class="ikon-dugme" data-is="' + b.kaydir + '" data-n="' + n + '" aria-label="' + et + '"' + (n > 0 && b.ileriYok ? ' disabled style="opacity:.3"' : "") + ">" + simge(n < 0 ? "geri" : "ileri", "#F2F4F7") + "</button>" : "";
+  const bugun = b.bugun ? '<button type="button" class="kucuk-dugme mavi" data-is="' + b.bugun + '">Bugün</button>' : "";
+  return '<header class="sekme-ust' + (b.kaydir ? " gezinir" : "") + '">' +
+    '<div class="su-ad">' + esc(b.ad) + "</div>" +
+    '<div class="su-donem">' + ok(-1, "Önceki dönem") + '<div class="su-orta"><b>' + esc(b.ana) + "</b>" + (b.alt ? "<small>" + esc(b.alt) + "</small>" : "") + "</div>" + bugun + ok(1, "Sonraki dönem") + "</div></header>";
 }
 
 function sekmeAc(id) { UI.sekme = id; UI.yigin = []; ciz(true); }

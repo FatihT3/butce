@@ -302,3 +302,27 @@ body.alt-sayfada.arti-var #arti { display: flex; bottom: calc(var(--alt) + 24px)
 .takvim-yaprak { width: 44px; height: 44px; border-radius: 12px; background: var(--kart2); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; flex: none; }
 .takvim-yaprak b { font-size: 16px; }
 .takvim-yaprak small { font-size: 10px; color: var(--soluk); }
+
+/* ---------- Sekmelerin sabit üst barı (1.5.1, eski uygulamadaki gibi; kullanıcı seçimi "C") ----------
+   Saatin altında geniş boşluk, menü renginde bar, solda başlık, altında dönem. Takvim ve Özet'te oklar. */
+#sayfa.sekme-sayfa { padding-top: calc(var(--ust) + 104px); }
+.sekme-ust { position: fixed; left: 0; right: 0; top: 0; z-index: 20; display: grid; grid-template-columns: 1fr auto auto auto; column-gap: 8px; align-items: center;
+  padding: calc(var(--ust) + 34px) 16px 12px; background: var(--menu, var(--kart)); border-bottom: 1px solid var(--cizgi); }
+.sekme-ust .su-donem { display: contents; }
+.sekme-ust .su-ad { grid-column: 1; grid-row: 1; font-size: 20px; font-weight: 700; line-height: 1.2; }
+.sekme-ust .su-orta { grid-column: 1; grid-row: 2; display: flex; gap: 6px; margin-top: 2px; min-width: 0; }
+.sekme-ust .su-orta b { font-size: 12px; font-weight: 500; color: var(--soluk); white-space: nowrap; }
+.sekme-ust .su-orta small { font-size: 12px; color: var(--soluk); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sekme-ust .su-orta small::before { content: "· "; }
+.sekme-ust .kucuk-dugme { grid-column: 2; grid-row: 1 / span 2; height: 34px; }
+.sekme-ust .ikon-dugme { grid-row: 1 / span 2; width: 40px; height: 40px; border-radius: 20px; border: 1px solid var(--cizgi); background: var(--kart); }
+.sekme-ust .ikon-dugme[data-n="-1"] { grid-column: 3; }
+.sekme-ust .ikon-dugme[data-n="1"] { grid-column: 4; }
+/* Ödenmemiş taksit uyarısı: ince şerit */
+.uyari-serit { width: 100%; display: flex; align-items: center; gap: 8px; padding: 10px 14px; border: none; border-radius: 12px; background: color-mix(in srgb, var(--uyari) 16%, transparent); color: var(--yazi); font-size: 13px; text-align: left; }
+.uyari-serit span { flex: 1; min-width: 0; }
+.uyari-serit b { font-weight: 600; }
+.uyari-serit em { font-style: normal; font-weight: 600; color: var(--uyari); }
+.uyari-serit.mavi { background: color-mix(in srgb, var(--vurgu) 14%, transparent); }
+.uyari-serit > button { border: none; background: none; padding: 4px 2px; font-size: 13px; font-weight: 600; color: var(--vurgu); }
+.uyari-serit > button.soluk-dugme { color: var(--soluk); margin-left: 6px; }

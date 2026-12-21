@@ -30,7 +30,7 @@ EKRANLAR.birikim = function () {
   if (D.birikimler.some(s => s.birim !== "TL")) kurYenile();
   let toplam = 0, eksik = false;
   D.birikimler.forEach(s => { const t = tlKarsilik(s.birim, birikimBakiye(s)); if (t === null) eksik = true; else toplam += t; });
-  let html = '<div class="baslik-buyuk">Birikim</div><div class="yigin"><div class="kutu kutu-ic"><div class="soluk" style="font-size:13px">Toplam birikim</div><div class="buyuk-tutar">' +
+  let html = '<div class="yigin"><div class="kutu kutu-ic"><div class="soluk" style="font-size:13px">Toplam birikim</div><div class="buyuk-tutar">' +
     (D.birikimler.some(s => s.birim !== "TL") || eksik ? "≈ " : "") + tl(toplam) + "</div></div>";
   html += kurSatiri(D.birikimler.map(s => s.birim));
   if (!D.birikimler.length) html += '<div class="kutu bos-durum">Henüz birikim kutusu yok. + ile ekleyebilirsin.</div>';

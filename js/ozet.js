@@ -81,10 +81,6 @@ EKRANLAR.ozet = function () {
   let html = '<div class="yigin" style="margin-top:4px">';
   html += '<div class="segment" role="tablist">' + [["ay", "Ay"], ["yil", "Yıl"]].map(([id, ad]) =>
     '<button type="button" role="tab" data-is="ozet-mod" data-mod="' + id + '" class="' + (o.mod === id ? "secili" : "") + '" aria-selected="' + (o.mod === id) + '">' + ad + "</button>").join("") + "</div>";
-  const ileriYok = o.mod === "ay" ? ayKaydir(o.ay, 0) >= ayKaydir(buDonemAyi(), 12) : o.yil >= +bugun().slice(0, 4) + 1;
-  html += '<div class="takvim-bas"><button type="button" class="ikon-dugme" data-is="ozet-kaydir" data-n="-1" aria-label="Önceki">' + simge("geri", "#F2F4F7") + "</button>" +
-    '<div class="orta"><b>' + esc(ar.baslik) + "</b>" + (ar.alt ? "<small>" + esc(ar.alt) + "</small>" : "") + "</div>" +
-    '<button type="button" class="ikon-dugme" data-is="ozet-kaydir" data-n="1" aria-label="Sonraki"' + (ileriYok ? " disabled style=\"opacity:.3\"" : "") + ">" + simge("ileri", "#F2F4F7") + "</button></div>";
   // Gelir / Gider sekmeleri (tutarlarıyla)
   html += '<div class="segment" role="tablist" style="padding:4px">' + [["gelir", "Gelir", top.gelir, "gelir-renk"], ["gider", "Gider", top.gider, "gider-renk"]].map(([id, ad, t, r]) =>
     '<button type="button" role="tab" data-is="ozet-tip" data-tip="' + id + '" class="' + (tip === id ? "secili" : "") + '" aria-selected="' + (tip === id) + '" style="height:auto;padding:8px 0;display:flex;flex-direction:column;gap:2px">' +

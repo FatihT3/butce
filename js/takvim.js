@@ -62,11 +62,6 @@ EKRANLAR.takvim = function () {
   const buDonem = buDonemAyi();
   const kalan = y2(top.gelir - top.gider);
   return '<div class="yigin">' + takvimBantlari() +
-    '<div class="takvim-bas" style="position:relative;margin-top:4px">' +
-    '<button type="button" class="ikon-dugme" data-is="takvim-kaydir" data-n="-1" aria-label="Önceki dönem">' + simge("geri", "#F2F4F7") + "</button>" +
-    '<div class="orta"><b>' + esc(ar.metin) + "</b>" + (donemGunu() !== 1 ? "<small>Dönem: " + esc(ayAdi(ay)) + "</small>" : "") + "</div>" +
-    (ay !== buDonem ? '<button type="button" class="kucuk-dugme mavi bugun-dugme" data-is="takvim-bugun">Bugün</button>' : "") +
-    '<button type="button" class="ikon-dugme" data-is="takvim-kaydir" data-n="1" aria-label="Sonraki dönem">' + simge("ileri", "#F2F4F7") + "</button></div>" +
     '<div class="kutu ozet-serit">' +
     '<div><small>Gelir</small><b class="gelir-renk">' + tl(top.gelir) + "</b></div>" +
     '<div><small>Gider</small><b class="gider-renk">' + tl(top.gider) + "</b></div>" +
@@ -178,18 +173,21 @@ function takvimBantlari() {
   const odenmemis = [];
   D.borclar.filter(b => b.tur === "kredi").forEach(b => krediDurumu(b).odenmemis.forEach(t => odenmemis.push({ b, t })));
   if (odenmemis.length) {
+    // İnce şerit (1.5.1, kullanıcı seçimi): tek taksitte "Öde", birden fazlada "Gör" (Borç sekmesi)
     const o = odenmemis[0];
-    html += '<div class="kutu kutu-ic" style="display:flex;align-items:center;gap:10px;border-color:var(--uyari)">' + simge("uyari", "#F2A65A", 20) +
-      '<div style="flex:1;font-size:14px">' + (odenmemis.length === 1 ? esc(o.b.ad) + " taksiti ödenmedi · " + kisaTarih(o.t) + " · " + tl(o.b.taksit) : odenmemis.length + " kredi taksiti ödenmedi") + "</div>" +
-      (odenmemis.length === 1 ? '<button type="button" class="kucuk-dugme mavi" data-is="borc-ode" data-id="' + o.b.id + '" data-t="' + o.t + '">Öde</button>' : '<button type="button" class="kucuk-dugme mavi" data-sekme="borc">Gör</button>') + "</div>";
+    const toplam = odenmemis.reduce((a, x) => a + x.b.taksit, 0);
+    const yazi = odenmemis.length === 1 ? "<b>" + esc(o.b.ad) + " taksiti ödenmedi</b> · " + kisaTarih(o.t) + " · " + tl(o.b.taksit)
+      : "<b>" + odenmemis.length + " kredi taksiti ödenmedi</b> · " + tl(toplam);
+    html += odenmemis.length === 1
+      ? '<button type="button" class="uyari-serit" data-is="borc-ode" data-id="' + o.b.id + '" data-t="' + o.t + '">' + simge("uyari", "#F2A65A", 16) + "<span>" + yazi + "</span><em>Öde</em></button>"
+      : '<button type="button" class="uyari-serit" data-sekme="borc">' + simge("uyari", "#F2A65A", 16) + "<span>" + yazi + "</span><em>Gör</em></button>";
   }
   const bg = bugun();
   const veriVar = D.kayitlar.length || D.havaleler.length || D.borclar.length || D.birikimler.length;
   const sonYedek = D.ayarlar.sonYedek;
   if (veriVar && haftaGunu(bg) === 0 && (!sonYedek || gunFarki(sonYedek, bg) >= 7) && D.ayarlar.yedekErtele !== bg) {
-    html += '<div class="kutu kutu-ic" style="display:flex;align-items:center;gap:10px">' + simge("uyari", "#7AA7FF", 20) +
-      '<div style="flex:1;font-size:14px">' + (sonYedek ? gunFarki(sonYedek, bg) + " gündür yedek alınmadı" : "Henüz yedek alınmadı") + "</div>" +
-      '<button type="button" class="kucuk-dugme mavi" data-is="yedek-sayfa">Yedek al</button><button type="button" class="kucuk-dugme" data-is="yedek-sonra">Sonra</button></div>';
+    html += '<div class="uyari-serit mavi">' + simge("uyari", "#7AA7FF", 16) + "<span><b>" + (sonYedek ? gunFarki(sonYedek, bg) + " gündür yedek alınmadı" : "Henüz yedek alınmadı") + "</b></span>" +
+      '<button type="button" data-is="yedek-sayfa">Yedek al</button><button type="button" class="soluk-dugme" data-is="yedek-sonra">Sonra</button></div>';
   }
   return html;
 }

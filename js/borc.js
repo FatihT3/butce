@@ -88,7 +88,7 @@ EKRANLAR.borc = function () {
   const acik = D.borclar.filter(b => !borcKapali(b)), kapali = D.borclar.filter(borcKapali);
   let toplam = 0, eksikKur = false;
   acik.forEach(b => { const t = tlKarsilik(b.birim, borcKalan(b)); if (t === null) eksikKur = true; else toplam += t; });
-  let html = '<div class="baslik-buyuk">Borç</div><div class="yigin">' +
+  let html = '<div class="yigin">' +
     '<div class="kutu kutu-ic"><div class="soluk" style="font-size:13px">Kalan borç</div><div class="buyuk-tutar">' + (eksikKur ? "≈ " : "") + tl(toplam) + "</div></div>";
   html += kurSatiri(acik.map(b => b.birim));
   if (!D.borclar.length) html += '<div class="kutu bos-durum">Henüz borç yok. + ile borç ya da kredi ekleyebilirsin.</div>';
