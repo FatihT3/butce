@@ -138,7 +138,7 @@ function kayitPaneli() {
       '<button type="button" role="tab" data-is="kayit-tip" data-tip="' + id + '" class="' + (F.tip === id ? "secili" : "") + '" aria-selected="' + (F.tip === id) + '">' + ad + "</button>").join("") + "</div>";
   }
   // Tutar
-  g += '<div class="alan"><label for="f-tutar">Tutar</label><div class="girdi buyuk"><input id="f-tutar" data-alan="tutar" inputmode="decimal" autocomplete="off" placeholder="0" value="' + esc(F.tutar) + '"><span class="birim">₺</span></div></div>';
+  g += '<div class="alan"><label for="f-tutar">Tutar</label><div class="girdi buyuk"><input id="f-tutar" data-alan="tutar" inputmode="decimal" autocomplete="off" placeholder="0" value="' + esc(F.tutar) + '"><span class="birim">₺</span>' + hesapMakDugmesi("f-tutar") + "</div></div>";
 
   if (F.tip === "gider") g += giderAlanlari() + iadeDugmesi();
   else if (F.tip === "gelir") g += gelirAlanlari();

@@ -326,3 +326,20 @@ body.alt-sayfada.arti-var #arti { display: flex; bottom: calc(var(--alt) + 24px)
 .uyari-serit.mavi { background: color-mix(in srgb, var(--vurgu) 14%, transparent); }
 .uyari-serit > button { border: none; background: none; padding: 4px 2px; font-size: 13px; font-weight: 600; color: var(--vurgu); }
 .uyari-serit > button.soluk-dugme { color: var(--soluk); margin-left: 6px; }
+
+/* ---------- 1.6: Hesap makinesi ---------- */
+.hm-ac { flex: none; width: 44px; height: 44px; margin-right: -8px; border: none; border-radius: 12px; background: var(--kart2); display: flex; align-items: center; justify-content: center; padding: 0; }
+.hm-ac:active { background: var(--secili); }
+.hm-ekran { padding: 12px 16px; border-radius: 14px; border: 1px solid var(--kenar); background: var(--bg); text-align: right; font-variant-numeric: tabular-nums; }
+.hm-ust { height: 20px; font-size: 14px; color: var(--soluk); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hm-islem { height: 44px; line-height: 44px; font-size: 32px; font-weight: 700; white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
+.hm-islem::-webkit-scrollbar { display: none; }
+.hm-islem.uzun { font-size: 22px; }
+.hm-tuslar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.hm-tuslar button { height: 54px; padding: 0; border: 1px solid var(--kenar); border-radius: 14px; background: var(--bg); font-size: 22px; font-weight: 600; display: flex; align-items: center; justify-content: center; touch-action: manipulation; }
+.hm-tuslar button.islem { background: var(--kart2); color: var(--vurgu); }
+.hm-tuslar button.esit { background: var(--vurgu); border-color: var(--vurgu); color: var(--vurgu-yazi); }
+.hm-tuslar button.genis { grid-column: span 2; }
+.hm-tuslar button:active { background: var(--secili); }
+.hm-tuslar button.esit:active { opacity: .8; }
+@media (max-height: 640px) { .hm-tuslar { gap: 6px; } .hm-tuslar button { height: 42px; } .hm-ekran { padding: 6px 14px; } }
