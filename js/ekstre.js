@@ -44,7 +44,7 @@ const PDF_SOZLUK = ("ödeme ödemeler ödemesi işlem açıklaması müşteri d�
   "ümraniye çekmeköy sancaktepe beykoz sarıyer eyüp bayrampaşa güngören esenler bahçelievler bakırköy küçükçekmece büyükçekmece " +
   "beylikdüzü esenyurt avcılar başakşehir arnavutköy teknik işletmesi işletmeleri işl hizmetleri şubesi şube mağazası " +
   "mağazacılık giyim tekstil çiçek eczanesi eczane otoparkı köprü geçiş otoyol türk telekom yemeksepeti dükkan bakkal büfe kasap " +
-  "manav lokantası restoranı pastane tatlıcı dondurma ödenecek ödemeniz bölüm kuruluş işyeri öğrenci öğretmen güzellik kuaför").split(" ");
+  "manav lokantası restoranı pastane tatlıcı dondurma ödenecek ödemeniz bölüm kuruluş işyeri öğrenci öğretmen güzellik kuaför baş beş taş").split(" ");
 const TR_HARF = "çğıöşüiÇĞIÖŞÜİ";
 function pdfHarfleriniCoz(satirlar) {
   const oy = {};
