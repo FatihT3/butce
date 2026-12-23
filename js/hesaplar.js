@@ -1,6 +1,6 @@
 // =====================================================
 // HESAPLAR
-// Liste (başlıklara göre), toplam varlık, kartların "Bu ay ödenecek" toplamı.
+// Liste (başlıklara göre), toplam varlık, kartların "Ödenecek" toplamı.
 // Hesap ayrıntısı (aylara göre hareketler), kart ayrıntısı (ekstre, limit dağılımı, taksitler,
 // sabit "Ekstreyi öde / Asgariyi öde"), bu dönemin harcamaları ve bankayla eşitleme.
 // =====================================================
@@ -18,8 +18,8 @@ EKRANLAR.hesaplar = function () {
     if (!l.length && bs.tur !== "kart") return;
     let sag = "";
     if (bs.tur === "kart" && l.length) {
-      const t = buAyOdenecek();
-      sag = '<span>Bu ay ödenecek <b class="say" style="color:var(--yazi)">' + tl(t) + "</b></span>";
+      const t = kartlardaOdenecek();
+      sag = '<span>Ödenecek <b class="say" style="color:var(--yazi)">' + tl(t) + "</b></span>";
     }
     html += '<div class="bolum"><div class="bolum-baslik"><button type="button" style="background:none;border:none;padding:0;color:inherit;font:inherit;text-align:left" data-is="baslik-duzenle" data-id="' + bs.id + '">' + esc(bs.ad) + "</button>" + sag + "</div>";
     if (!l.length) { html += '<div class="kutu bos-durum">Henüz kart yok.</div></div>'; return; }
@@ -27,9 +27,11 @@ EKRANLAR.hesaplar = function () {
       let alt, tutar;
       if (kartMi(h)) {
         const s = kartDurumu(h);
-        // Büyük rakam bu ay ödenecek tutar, altında kartın bütün borcu (1.9.1). Kesim günü girilmemiş kartta ikisi aynı.
-        alt = !(s.kullanilan > 0) ? "Borç yok" : s.ekstre ? "Toplam borç " + tl(s.kullanilan) : "Toplam borç";
-        tutar = '<span class="tutar">' + tl(s.ekstre ? s.ekstre.kalan : s.kullanilan) + "</span>";
+        // Büyük rakam ödenecek ekstre (o bitince sıradaki, 1.9.2; son ödemesi geçtiyse kırmızı), altında kartın bütün borcu.
+        // Kesim günü girilmemiş kartta ikisi aynı.
+        const g = s.gosterilen;
+        alt = !(s.kullanilan > 0) ? "Borç yok" : g ? "Toplam borç " + tl(s.kullanilan) : "Toplam borç";
+        tutar = '<span class="tutar' + (g && g.gecti ? " gider-renk" : "") + '">' + tl(g ? g.tutar : s.kullanilan) + "</span>";
       } else {
         alt = bs.ad === "Nakit" ? "Nakit" : "Banka";
         const b = bakiye(h);
@@ -123,20 +125,20 @@ ALT_SAYFALAR.kart = function (s) {
   const h = hesapBul(s.id);
   if (!h) return { baslik: "Kart", govde: "" };
   const st = kartDurumu(h);
-  const e = st.ekstre;
+  const e = st.ekstre, g = st.gosterilen;
   const duzenle = '<button type="button" class="ikon-dugme" data-is="hesap-duzenle" data-id="' + h.id + '" aria-label="Kartı düzenle">' + simge("duzenle", "#F2F4F7") + "</button>";
   let html = '<div class="yigin">';
   if (h.gizli || h.silindi) html += '<button type="button" class="ekle-dugme" data-is="kart-goster" data-id="' + h.id + '">Kartı göster</button>';
-  // Üst kart: bu ekstreye kalan + kullanılabilir
+  // Üst kart: ödenecek ekstre (o bitince sıradaki, 1.9.2) + kullanılabilir
   html += '<div class="kutu kutu-ic">';
   if (e) {
-    if (e.kalan > 0) html += '<div class="soluk" style="font-size:13px">Bu ekstreye kalan</div><div class="buyuk-tutar' + (e.gecti ? " gider-renk" : "") + '">' + tl(e.kalan) + "</div>";
-    else html += '<div class="soluk" style="font-size:13px">Bu ekstre</div><div class="buyuk-tutar gelir-renk">' + (e.borc > 0 ? "Ödendi" : "Borç yok") + "</div>" +
-      (e.fazla > 0 ? '<div class="soluk say" style="font-size:13px;margin-top:2px">Fazla ödeme ' + tl(e.fazla) + " · sonraki ekstreden düşer</div>" : "");
+    if (!g.siradaki) html += '<div class="soluk" style="font-size:13px">Bu ekstreye kalan</div><div class="buyuk-tutar' + (e.gecti ? " gider-renk" : "") + '">' + tl(e.kalan) + "</div>";
+    else html += '<div class="soluk" style="font-size:13px">Sıradaki ekstre</div><div class="buyuk-tutar' + (g.tutar > 0 ? '">' + tl(g.tutar) : ' gelir-renk">Borç yok') + "</div>" +
+      (g.fazla > 0 ? '<div class="soluk say" style="font-size:13px;margin-top:2px">Fazla ödeme ' + tl(g.fazla) + " · sonraki ekstreden düşer</div>" : "");
   } else html += '<div class="soluk" style="font-size:13px">Kart borcu</div><div class="buyuk-tutar">' + tl(st.kullanilan) + "</div>";
   html += '<div class="bilgi-izgara" style="margin-top:16px">' +
     (st.kullanilabilir !== null ? "<div><small>Kullanılabilir</small><b>" + tl(st.kullanilabilir) + "</b></div>" : "<div><small>Toplam borç</small><b>" + tl(st.kullanilan) + "</b></div>") +
-    (e ? "<div><small>Hesap kesim</small><b>" + kisaTarih(e.kesim) + "</b></div><div><small>Son ödeme</small><b" + (e.gecti ? ' class="gider-renk"' : "") + ">" + kisaTarih(e.sonOdeme) + (e.gecti ? " · geçti" : "") + "</b></div>" +
+    (e ? "<div><small>Hesap kesim</small><b>" + kisaTarih(g.kesim) + "</b></div><div><small>Son ödeme</small><b" + (g.gecti ? ' class="gider-renk"' : "") + ">" + kisaTarih(g.sonOdeme) + (g.gecti ? " · geçti" : "") + "</b></div>" +
       (e.asgari > 0 && e.kalan > 0 ? "<div><small>Asgari ödeme</small><b>" + (e.asgariKalan > 0 ? tl(e.asgariKalan) : "Ödendi") + "</b></div>" : "") : "") +
     "</div></div>";
   if (!e) html += '<div class="bilgi-yazi" style="padding:0 4px">Hesap kesim ve son ödeme gününü girersen ekstre, son ödeme ve asgari ödeme burada görünür.</div>';
@@ -208,25 +210,33 @@ ALT_SAYFALAR.kartHarcama = function (s) {
 };
 
 // ---------- Bankayla eşitle ----------
-// Bankanın gösterdiği ekstre borcu yazılır; fark, kesimden bir gün önceye "düzeltme" olarak eklenir.
+// Kart ekranında görünen ekstre eşitlenir (1.9.2). Kesilen ekstre ödenmemişse bankadaki kalan borç yazılır, fark kesimden
+// bir gün önceye eklenir. Ödenmişse sıradaki ekstrenin bugüne kadar biriken borcu yazılır (ileri tarihli taksitler
+// bankada henüz görünmediği için sayılmaz), fark bugüne eklenir.
+function esitlemeBilgisi(h) {
+  const e = kartDurumu(h).ekstre, g = kartDurumu(h).gosterilen, gun = kisaTarih(g.kesim);
+  if (!g.siradaki) return { mevcut: g.tutar, tarih: gunEkle(e.kesim, -1), etiket: gun + " ekstresinden bankada kalan borç", uygulamada: "Uygulamada kalan" };
+  const bg = bugun();
+  return { mevcut: g.biriken, tarih: bg < e.donemBas ? e.donemBas : bg, etiket: gun + " ekstresi için bankada şu ana kadar biriken borç", uygulamada: "Uygulamada bugüne kadar" };
+}
 TIK["kart-esitle"] = el => {
   const h = hesapBul(el.dataset.id);
   let banka = "";
   panelAc(() => {
-    const e = kartDurumu(h).ekstre;
+    const e = esitlemeBilgisi(h);
     const b = tutarOku(banka);
-    const fark = banka !== "" ? y2(b - e.kalan) : null;
+    const fark = banka !== "" ? y2(b - e.mevcut) : null;
     return {
       baslik: "Bankayla eşitle", altBaslik: h.ad,
-      govde: '<div class="alan"><label for="f-banka">Bankanın gösterdiği dönem borcu</label><div class="girdi buyuk"><input id="f-banka" data-esitle inputmode="decimal" placeholder="0" value="' + esc(banka) + '" autocomplete="off"><span class="birim">₺</span></div></div>' +
-        '<div class="kutu"><div class="satir"><span class="ana"><b>Uygulamada</b></span><span class="tutar">' + tlAcik(e.kalan) + "</span></div>" +
+      govde: '<div class="alan"><label for="f-banka">' + e.etiket + '</label><div class="girdi buyuk"><input id="f-banka" data-esitle inputmode="decimal" placeholder="0" value="' + esc(banka) + '" autocomplete="off"><span class="birim">₺</span></div></div>' +
+        '<div class="kutu"><div class="satir"><span class="ana"><b>' + e.uygulamada + '</b></span><span class="tutar">' + tlAcik(e.mevcut).replace("-", "−") + "</span></div>" +
         '<div class="satir"><span class="ana"><b>Düzeltme</b></span><span class="tutar" id="esitle-fark">' + (fark === null ? "—" : fark === 0 ? "Fark yok" : (fark > 0 ? "+" : "−") + tlAcik(Math.abs(fark))) + "</span></div></div>",
       ayak: '<button type="button" class="dugme" data-is="esitle-kaydet" data-id="' + h.id + '">Eşitle</button>',
       sonra: kutu => {
         const i = kutu.querySelector("[data-esitle]");
         i.addEventListener("input", () => {
           banka = i.value;
-          const f = y2(tutarOku(banka) - e.kalan);
+          const f = y2(tutarOku(banka) - e.mevcut);
           $("esitle-fark").textContent = banka === "" ? "—" : f === 0 ? "Fark yok" : (f > 0 ? "+" : "−") + tlAcik(Math.abs(f));
         });
       }
@@ -234,10 +244,10 @@ TIK["kart-esitle"] = el => {
   });
   TIK["esitle-kaydet"] = () => {
     if (banka === "") return bildir("Bankanın gösterdiği tutarı yaz.");
-    const e = kartDurumu(h).ekstre;
-    const fark = y2(tutarOku(banka) - e.kalan);
+    const e = esitlemeBilgisi(h);
+    const fark = y2(tutarOku(banka) - e.mevcut);
     if (fark !== 0) {
-      D.esitlemeler.push({ id: uid(), hesapId: h.id, tarih: gunEkle(e.kesim, -1), miktar: -fark, not: "" });
+      D.esitlemeler.push({ id: uid(), hesapId: h.id, tarih: e.tarih, miktar: -fark, not: "" });
       kaydet("esitlemeler");
     }
     panelKapat(); ciz();

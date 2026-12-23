@@ -340,7 +340,7 @@ function kartDurumu(h) {
   const sog = h.sonOdemeGunu || h.kesimGunu;
   const sonOdeme = ayaGunKoy(sog > h.kesimGunu ? ay : ayKaydir(ay, 1), sog);
 
-  let bakEkstre = h.baslangic || 0, odenen = 0, donemHarcama = 0, sonrakiTaksit = 0;
+  let bakEkstre = h.baslangic || 0, odenen = 0, donemHarcama = 0, sonrakiTaksit = 0, donemGiris = 0, donemBugune = 0;
   const donemKayitlari = [];
   hl.forEach(m => {
     if (ekstreyeGirer(h, m, kesim)) { bakEkstre += m.miktar; return; }
@@ -348,7 +348,11 @@ function kartDurumu(h) {
     if (m.miktar > 0 && m.tarih <= bg) { odenen += m.miktar; return; }
     if (m.miktar < 0) {
       const kk = kapanisKesimi(h, m.tarih, true);
-      if (kk <= sonrakiKesim) { donemHarcama -= m.miktar; donemKayitlari.push(m); }
+      if (kk <= sonrakiKesim) { donemHarcama -= m.miktar; donemKayitlari.push(m); if (m.tarih <= bg) donemBugune -= m.miktar; }
+      else sonrakiTaksit -= m.miktar;
+    } else if (m.miktar > 0) {
+      // İleri tarihli giriş (taksitlere bölünmüş iade, ileri tarihli ödeme): kendi döneminden düşer (1.9.2)
+      if (kapanisKesimi(h, m.tarih, false) <= sonrakiKesim) donemGiris += m.miktar;
       else sonrakiTaksit -= m.miktar;
     }
   });
@@ -366,9 +370,21 @@ function kartDurumu(h) {
   };
   // Limit dağılımı: bu ekstreye kalan + bu dönem + sonraki aylara ait taksitler + kullanılabilir
   s.donemHarcama = y2(donemHarcama);
-  s.sonrakiTaksit = y2(sonrakiTaksit);
-  s.buDonem = Math.max(0, y2(kullanilan - kalan - sonrakiTaksit));
+  s.sonrakiTaksit = Math.max(0, y2(sonrakiTaksit));
+  s.buDonem = Math.max(0, y2(kullanilan - kalan - s.sonrakiTaksit));
   s.donemKayitlari = donemKayitlari;
+  // Ekranda gösterilen ekstre (1.9.2): kesilen ekstrenin borcu bitince sıradaki ekstreye geçilir.
+  // Ödenmemiş ekstre, son ödeme günü geçse de ödenene kadar görünür.
+  if (kalan > 0) s.gosterilen = { siradaki: false, tutar: kalan, kesim, sonOdeme, gecti: s.ekstre.gecti };
+  else {
+    const sonrakiAy = sonrakiKesim.slice(0, 7);
+    s.gosterilen = {
+      siradaki: true, tutar: Math.max(0, y2(donemHarcama - fazla - donemGiris)), kesim: sonrakiKesim,
+      sonOdeme: ayaGunKoy(sog > h.kesimGunu ? sonrakiAy : ayKaydir(sonrakiAy, 1), sog), gecti: false,
+      fazla: Math.max(0, y2(-tumBorc)),
+      biriken: y2(donemBugune - fazla) // bugüne kadar biriken; fazla ödemede eksi olabilir (Bankayla eşitle)
+    };
+  }
   return s;
 }
 
@@ -400,9 +416,9 @@ function kartTaksitleri(h) {
   return sonuc;
 }
 
-// Bütün kartların bu ekstreye kalan toplamı
-function buAyOdenecek() {
-  return y2(tumHesaplar().filter(kartMi).reduce((t, h) => { const s = kartDurumu(h); return t + (s.ekstre ? s.ekstre.kalan : 0); }, 0));
+// Hesaplar'daki kart satırlarında görünen büyük rakamların toplamı
+function kartlardaOdenecek() {
+  return y2(tumHesaplar().filter(kartMi).reduce((t, h) => { const s = kartDurumu(h); return t + (s.gosterilen ? s.gosterilen.tutar : s.kullanilan); }, 0));
 }
 
 // =====================================================
