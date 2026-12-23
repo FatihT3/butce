@@ -29,6 +29,8 @@ const SIMGE_YOLLARI = {
   uyari: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.01"/>',
   hesapMak: '<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M8.5 7h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16.5h.01M12 16.5h.01M15.5 16.5h.01"/>',
   silGeri: '<path d="M9 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6-7z"/><path d="M11.5 9.5l5 5M16.5 9.5l-5 5"/>',
+  goz: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+  gozKapali: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/>',
   ok: '<path d="M5 12.5l4.5 4.5L19 7.5"/>'
 };
 // Renkler tema değişkenine çevrilir (açık/koyu mod ve renk teması için)
@@ -85,7 +87,7 @@ function ciz(kaydirmaSifirla) {
     sayfa.innerHTML =
       '<div class="ust-cubuk"><button type="button" class="ikon-dugme" data-geri aria-label="Geri">' + simge("geri", "#F2F4F7", 24) + "</button>" +
       '<div class="orta"><b>' + esc(s.baslik) + "</b>" + (s.altBaslik ? "<small>" + esc(s.altBaslik) + "</small>" : "") + "</div>" +
-      (s.sag || '<div style="width:44px"></div>') + "</div>" + s.govde + (s.sabitAlt ? '<div class="sabit-alt-dugmeler">' + s.sabitAlt + "</div>" : "");
+      gozDugmesi() + (s.sag || "") + "</div>" + s.govde + (s.sabitAlt ? '<div class="sabit-alt-dugmeler">' + s.sabitAlt + "</div>" : "");
   } else {
     sayfa.classList.add("sekme-sayfa");
     sayfa.innerHTML = sekmeUstCiz() + (EKRANLAR[UI.sekme] || (() => '<div class="bos-durum">Bu bölüm bir sonraki aşamada gelecek.</div>'))();
@@ -112,12 +114,16 @@ function sekmeUstBilgi() {
   const ay = buDonemAyi();
   return { ad, ana: donemAraligi(ay).metin, alt: ayYaz(ay) };
 }
+// Tutarları gizle / göster (1.9)
+function gozDugmesi() {
+  return '<button type="button" class="ikon-dugme goz" data-is="tutar-gizle" aria-pressed="' + tutarGizli + '" aria-label="Tutarları ' + (tutarGizli ? "göster" : "gizle") + '">' + simge(tutarGizli ? "gozKapali" : "goz", tutarGizli ? "#7AA7FF" : "#9AA3B2", 20) + "</button>";
+}
 function sekmeUstCiz() {
   const b = sekmeUstBilgi();
   const ok = (n, et) => b.kaydir ? '<button type="button" class="ikon-dugme" data-is="' + b.kaydir + '" data-n="' + n + '" aria-label="' + et + '"' + (n > 0 && b.ileriYok ? ' disabled style="opacity:.3"' : "") + ">" + simge(n < 0 ? "geri" : "ileri", "#F2F4F7") + "</button>" : "";
   const bugun = b.bugun ? '<button type="button" class="kucuk-dugme mavi" data-is="' + b.bugun + '">Bugün</button>' : "";
   return '<header class="sekme-ust' + (b.kaydir ? " gezinir" : "") + '">' +
-    '<div class="su-ad">' + esc(b.ad) + "</div>" +
+    '<div class="su-ad">' + esc(b.ad) + gozDugmesi() + "</div>" +
     '<div class="su-donem">' + ok(-1, "Önceki dönem") + '<div class="su-orta"><b>' + esc(b.ana) + "</b>" + (b.alt ? "<small>" + esc(b.alt) + "</small>" : "") + "</div>" + bugun + ok(1, "Sonraki dönem") + "</div></header>";
 }
 
@@ -180,6 +186,7 @@ function soruKapat() { ["soru", "soru-perde"].forEach(id => { const e = $(id); i
 // ---------- Tıklama yönlendirici ----------
 // Ekranlar kendi data-* işleyicilerini buraya ekler: TIK["eylem"] = (el, olay) => {}
 const TIK = {};
+TIK["tutar-gizle"] = () => { tutarGizli = !tutarGizli; if (tutarGizli) yaz(GIZLI_ANAHTAR, 1); else localStorage.removeItem(GIZLI_ANAHTAR); ciz(); };
 function tiklamaKur() {
   document.addEventListener("click", e => {
     const el = e.target.closest("[data-sekme],[data-geri],[data-panel-kapat],[data-is]");

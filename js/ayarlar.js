@@ -3,17 +3,15 @@
 // İşlemler: Kayıt ara, Dönem ayrıntıları, Tekrarlayan işlemler, Eşitlemeler
 // Kategori ve hesaplar: Gelir/Gider kategorisi (adını değiştir, birleştir, gizle, sil), Grup bütçeleri, Hesap ve borç ayarları
 // Uygulama: Yedekle (yedek al, geri yükle, Excel), Görünüm (mod, renk teması, grafik türü)
-// En altta "Bütün verileri sil" (5 sn içinde ikinci dokunuş).
+// En altta "Bütün verileri sil" (onay penceresi: önce yedek al / hepsini sil / vazgeç).
 // =====================================================
 
 function ayarSatiri(simgeAd, ad, deger, veri, renk) {
   return '<button type="button" class="satir" ' + veri + ">" + simge(simgeAd, renk || "#7AA7FF", 20) + '<span class="ana"><b' + (renk ? ' style="color:' + renk + '"' : "") + ">" + esc(ad) + "</b></span>" +
     (deger !== "" && deger != null ? '<span class="soluk say" style="font-size:15px">' + esc(deger) + "</span>" : "") + (renk ? "" : simge("sag", "#9AA3B2", 18)) + "</button>";
 }
-let _silZaman = 0;
 EKRANLAR.ayarlar = function () {
   const butceSay = Object.keys(D.ayarlar.butceler || {}).filter(k => D.ayarlar.butceler[k] > 0).length;
-  const silOnay = Date.now() - _silZaman < 5000;
   return '<div class="yigin">' +
     '<div class="bolum"><div class="bolum-baslik"><span>İşlemler</span></div><div class="kutu">' +
     ayarSatiri("ara", "Kayıt ara", "", 'data-is="ayar-ac" data-tip="ara"') +
@@ -31,7 +29,7 @@ EKRANLAR.ayarlar = function () {
     '<div class="bolum"><div class="bolum-baslik"><span>Uygulama</span></div><div class="kutu">' +
     ayarSatiri("yedek", "Yedekle", D.ayarlar.sonYedek ? kisaTarih(D.ayarlar.sonYedek) : "", 'data-is="ayar-ac" data-tip="yedek"') +
     ayarSatiri("gorunum", "Görünüm", "", 'data-is="ayar-ac" data-tip="gorunum"') + "</div></div>" +
-    '<div class="kutu">' + ayarSatiri("sil", silOnay ? "Silmek için tekrar dokun" : "Bütün verileri sil", "", 'data-is="hepsini-sil"', "#FF8A7A") + "</div>" +
+    '<div class="kutu">' + ayarSatiri("sil", "Bütün verileri sil", "", 'data-is="hepsini-sil"', "#FF8A7A") + "</div>" +
     '<div class="bilgi-yazi" style="text-align:center">Sürüm ' + SURUM + " · Veriler sadece bu telefonda saklanır</div></div>";
 };
 Object.assign(SIMGE_YOLLARI, {
@@ -44,19 +42,28 @@ Object.assign(SIMGE_YOLLARI, {
 });
 TIK["ayar-ac"] = el => altSayfaAc({ tip: el.dataset.tip, k: el.dataset.k });
 TIK["hepsini-sil"] = () => {
-  if (Date.now() - _silZaman > 5000) { _silZaman = Date.now(); bildir("Bütün veriler silinecek. 5 saniye içinde tekrar dokun."); ciz(); setTimeout(() => ciz(), 5100); return; }
+  const acildi = Date.now(), son = D.ayarlar.sonYedek;
+  sor("Bütün veriler silinsin mi?", "Kayıtlar, hesaplar, borçlar, birikimler ve ayarlar bu telefondan silinir, geri alınamaz. " +
+    (son ? "Son yedek: " + uzunTarih(son, true) + "." : "Henüz hiç yedek alınmadı."), [
+    { yazi: "Vazgeç" },
+    { yazi: "Önce yedek al", tur: "ikincil", is: () => altSayfaAc({ tip: "yedek" }) },
+    // Hızlı çift dokunuş pencerenin düğmesine denk gelirse silmesin
+    { yazi: "Hepsini sil", tur: "tehlike", is: () => { if (Date.now() - acildi < 700) return TIK["hepsini-sil"](); hepsiniSil(); } }
+  ]);
+};
+function hepsiniSil() {
   // Eski uygulamadan aktarma bir kez yapılır: silince eski veriler geri gelmesin (1.5.3)
   Object.keys(localStorage).filter(k => k.startsWith("sifir_") && k !== "sifir_eskiAktarildi").forEach(k => localStorage.removeItem(k));
   location.reload();
-};
+}
 
 // ---------- Dönem ayrıntıları ----------
 ALT_SAYFALAR.donem = function () {
   const gun = donemGunu();
   const ar = donemAraligi(buDonemAyi());
-  const kartlar = tumHesaplar().filter(kartMi);
+  const kartlar = gorunurHesaplar().filter(kartMi);
   let html = '<div class="yigin"><div class="kutu">' + ayarSatiri("takvim", "Ayın başlangıç günü", String(gun), 'data-is="donem-gun"') + "</div>" +
-    '<div class="bilgi-yazi" style="padding:0 4px;margin-top:-6px">' + (gun === 1 ? "Özet ve Takvim takvim ayına göre hesaplanır." : "Özet ve Takvim her ayın " + ekliGun(gun) + "nden ertesi ayın " + ekliGun(gun - 1) + "ne kadar hesaplanır.") + "</div>";
+    '<div class="bilgi-yazi" style="padding:0 4px;margin-top:-6px">' + (gun === 1 ? "Özet ve Takvim takvim ayına göre hesaplanır." : "Özet ve Takvim her ayın " + gunEki(gun, "dan") + " ertesi ayın " + gunEki(gun - 1, "a") + " kadar hesaplanır.") + "</div>";
   if (kartlar.length) html += '<div class="bolum"><div class="bolum-baslik"><span>Kesim günündeki harcamalar</span></div><div class="kutu">' + kartlar.map(h =>
     '<button type="button" class="satir" data-is="kesim-ayar" data-id="' + h.id + '">' + simge("kart", "#7AA7FF", 20) + '<span class="ana"><b>' + esc(h.ad) + "</b><small>" + (h.kesimGunu ? "Kesim " + ekliGun(h.kesimGunu) : "Kesim günü girilmemiş") + "</small></span>" +
     '<span class="soluk" style="font-size:15px">' + (h.kesimSonraki === false ? "Kesilen ekstre" : "Sonraki ekstre") + "</span>" + simge("sag", "#9AA3B2", 18) + "</button>").join("") + "</div></div>";
@@ -64,18 +71,18 @@ ALT_SAYFALAR.donem = function () {
 };
 TIK["donem-gun"] = () => panelAc(() => ({
   baslik: "Ayın başlangıç günü",
-  govde: '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px">' + Array.from({ length: 31 }, (_, i) =>
+  govde: '<div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px">' + Array.from({ length: DONEM_GUNU_EN_COK }, (_, i) =>
     '<button type="button" class="cip' + (donemGunu() === i + 1 ? " secili" : "") + '" style="height:40px;padding:0;justify-content:center" data-is="donem-gun-sec" data-g="' + (i + 1) + '">' + (i + 1) + "</button>").join("") + "</div>" +
-    '<div class="bilgi-yazi">Gün kısa ayda yoksa ayın son günü kullanılır.</div>'
+    '<div class="bilgi-yazi">29, 30 ve 31 her ayda olmadığı için seçilemez.</div>'
 }));
 TIK["donem-gun-sec"] = el => { D.ayarlar.donemGunu = +el.dataset.g; kaydet("ayarlar"); UI.takvimAy = null; UI.ozet.ay = null; panelKapat(); ciz(); };
 TIK["kesim-ayar"] = el => {
   const h = hesapBul(el.dataset.id);
   let secim = h.kesimSonraki !== false;
-  const gun = h.kesimGunu ? ekliGun(h.kesimGunu) : "Kesim günü";
+  const gun = h.kesimGunu ? gunEki(h.kesimGunu, "daki") : "Kesim günündeki";
   panelAc(() => ({
     baslik: h.ad + " · kesim günü",
-    govde: '<div role="radiogroup" class="kutu">' + [[true, "Sonraki ekstreye", gun + "ndeki harcamalar yeni ekstreye yazılır"], [false, "Kesilen ekstreye", gun + "ndeki harcamalar kesilen ekstreye yazılır"]].map(([v, ad, alt]) =>
+    govde: '<div role="radiogroup" class="kutu">' + [[true, "Sonraki ekstreye", gun + " harcamalar yeni ekstreye yazılır"], [false, "Kesilen ekstreye", gun + " harcamalar kesilen ekstreye yazılır"]].map(([v, ad, alt]) =>
       '<button type="button" role="radio" aria-checked="' + (secim === v) + '" class="satir" data-is="kesim-sec" data-v="' + v + '">' + radyo(secim === v) + '<span class="ana"><b>' + ad + "</b><small>" + esc(alt) + "</small></span></button>").join("") + "</div>",
     ayak: '<button type="button" class="dugme" data-is="kesim-kaydet">Kaydet</button>'
   }));
@@ -428,20 +435,48 @@ function temaUygula() {
   if (m) m.content = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || (koyu ? "#0D0F13" : "#F4F5F7");
 }
 
-// ---------- Hesap silme (hareketleri başka hesaba taşıyarak) ----------
+// ---------- Hesap silme ----------
+// Banka/nakit: hareketleri kart dışı başka bir hesaba taşınarak silinir.
+// Kredi kartı (1.8): borcu sıfırlanmadan silinmez; istenirse gizlenir ya da kayıtları başka bir karta taşınır, banka hesabına taşınmaz.
+// Silinen kartın kayıtları yerinde kalır (h.silindi), böylece Özet, Takvim ve net varlık geçmişi değişmez.
 TIK["hf-sil"] = () => {
   const h = hesapBul(HF.id);
-  if (tumHesaplar().length === 1) { HF.hata = "Son hesap silinemez."; return panelTazele(); }
+  if (gorunurHesaplar(h.id).length === 1) { HF.hata = "Son hesap silinemez."; return panelTazele(); }
   const varHareket = hareketler(h.id).length || D.tekrarlar.some(r => r.hesapId === h.id) || D.borclar.some(b => b.odemeHesapId === h.id) || D.birikimler.some(s => s.bagliHesapId === h.id);
   if (!varHareket && !(h.baslangic)) {
     if (!HF.silOnay) { HF.silOnay = true; return panelTazele(); }
     D.hesaplar.hesaplar = D.hesaplar.hesaplar.filter(x => x.id !== h.id);
     kaydet("hesaplar"); HF = null; tumPanelleriKapat(); UI.yigin = []; ciz(true); return;
   }
+  if (kartMi(h)) return kartSilSor(h);
+  if (!tumHesaplar().some(x => x.id !== h.id && !kartMi(x))) { HF.hata = "Kayıtlarını taşıyacak başka banka ya da nakit hesabı yok."; return panelTazele(); }
+  hesapTasi(h);
+};
+function kartSilSor(h) {
+  const borc = kartToplamBorcu(h), baskaKart = gorunurHesaplar().some(x => x.id !== h.id && kartMi(x));
+  const tekrar = D.tekrarlar.filter(r => r.hesapId === h.id && !r.durdu);
+  const kaldir = alan => () => {
+    h[alan] = true;
+    if (alan === "silindi") delete h.gizli;
+    tekrar.forEach(r => { r.durdu = true; });
+    kaydet("hesaplar", "tekrarlar");
+    HF = null; tumPanelleriKapat(); UI.yigin = []; ciz(true); bildir(alan === "gizli" ? "Kart gizlendi" : "Kart silindi");
+  };
+  const tekrarYazi = tekrar.length ? " Bu kartla yazılan " + tekrar.length + " tekrarlayan işlem durdurulur." : "";
+  const tasi = baskaKart ? [{ yazi: "Kayıtları başka karta taşı", tur: "ikincil", is: () => hesapTasi(h) }] : [];
+  const vazgec = { yazi: "Vazgeç", tur: "ikincil" };
+  if (Math.abs(borc) <= 0.004) return sor("Kart silinsin mi?", "Kartın borcu yok. Kart listelerden kalkar, eski harcamaları Takvim ve Özet’te kalır." + tekrarYazi,
+    [{ yazi: "Kartı sil", tur: "tehlike", is: kaldir("silindi") }].concat(tasi, vazgec));
+  sor("Önce kartı sıfırla", (borc > 0 ? "Bu kartta " + tlAcik(borc) + " borç var (gelecek taksitler dahil)." : "Bu kartta " + tlAcik(-borc) + " fazla ödeme var.") + " Sıfırlanmadan kart silinemez." +
+    (h.gizli ? "" : " İstersen kartı gizleyebilirsin: kayıtları ve borcu kalır, kart listelerde görünmez." + tekrarYazi),
+    (borc > 0 ? [{ yazi: "Borcu öde", is: () => { HF = null; tumPanelleriKapat(); kayitAc({ tip: "havale", hedef: h.id, tutar: borc }); } }] : [])
+      .concat(h.gizli ? [] : { yazi: "Kartı gizle", tur: "ikincil", is: kaldir("gizli") }, tasi, vazgec));
+}
+function hesapTasi(h) {
   let hedef = null;
   panelAc(() => ({
-    baslik: "Hangi hesaba taşınsın?", altBaslik: h.ad + " silinecek; kayıtları ve başlangıç bakiyesi seçilen hesaba geçer",
-    govde: '<div class="kutu" role="radiogroup">' + tumHesaplar().filter(x => x.id !== h.id).map(x => '<button type="button" role="radio" aria-checked="' + (hedef === x.id) + '" class="satir" data-is="tasi-sec" data-id="' + x.id + '">' + radyo(hedef === x.id) + hesapSimgesi(x) + '<span class="ana"><b>' + esc(x.ad) + "</b></span></button>").join("") + "</div>",
+    baslik: kartMi(h) ? "Hangi karta taşınsın?" : "Hangi hesaba taşınsın?", altBaslik: h.ad + " silinecek; " + (kartMi(h) ? "kayıtları ve borcu seçilen karta geçer" : "kayıtları ve başlangıç bakiyesi seçilen hesaba geçer"),
+    govde: '<div class="kutu" role="radiogroup">' + gorunurHesaplar().filter(x => x.id !== h.id && kartMi(x) === kartMi(h)).map(x => '<button type="button" role="radio" aria-checked="' + (hedef === x.id) + '" class="satir" data-is="tasi-sec" data-id="' + x.id + '">' + radyo(hedef === x.id) + hesapSimgesi(x) + '<span class="ana"><b>' + esc(x.ad) + "</b></span></button>").join("") + "</div>",
     ayak: '<button type="button" class="dugme tehlike onay" data-is="tasi-kaydet"' + (hedef ? "" : " disabled") + ">Taşı ve sil</button>"
   }));
   TIK["tasi-sec"] = el => { hedef = el.dataset.id; panelTazele(); };
@@ -488,7 +523,7 @@ TIK["baslik-duzenle"] = el => {
   panelAc(() => ({
     baslik: bs.ad,
     govde: '<div class="kutu">' + ayarSatiri("duzenle", "Adını değiştir", "", 'data-is="bs-ad"') + ayarSatiri("sil", "Başlığı sil", "", 'data-is="bs-sil"', "#FF8A7A") + "</div>" +
-      (dolu ? '<div class="bilgi-yazi">İçinde hesap olan başlık silinemez.</div>' : "")
+      (dolu ? '<div class="bilgi-yazi">İçinde hesap (gizli ya da silinmiş kart dahil) olan başlık silinemez.</div>' : "")
   }));
   TIK["bs-ad"] = () => { panelKapat(); adSor("Başlığın adı", bs.ad, ad => { if (!ad) return "Adı yaz."; bs.ad = ad; kaydet("hesaplar"); }); };
   TIK["bs-sil"] = () => {

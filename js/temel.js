@@ -24,13 +24,19 @@ function uid() {
 // ---------- Para biçimi ----------
 const _tlBicim = new Intl.NumberFormat("tr-TR", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 // 1234.5 → "1.234,5 ₺"
-function tl(n) { return _tlBicim.format(y2(n)) + " ₺"; }
+// Tutarları gizleme (1.9, üst bardaki göz): açıkken ekrana yazılan tutarlar •••• olur. Giriş kutuları gizlenmez.
+// Saklanan metin, Excel ve kullanıcının karar verdiği soru/hata yazıları için gizlenmeyen tlAcik / birimli(…, true) kullanılır.
+const GIZLI_ANAHTAR = "sifir_tutarGizli";
+let tutarGizli = localStorage.getItem(GIZLI_ANAHTAR) === "1";
+const tlAcik = n => _tlBicim.format(y2(n)) + " ₺";
+function tl(n) { return tutarGizli ? "•••• ₺" : tlAcik(n); }
 // İşaretli: +1.000 ₺ / −1.000 ₺
 function tlIsaretli(n) { return (n > 0 ? "+" : n < 0 ? "−" : "") + tl(Math.abs(n)); }
 // Sadece sayı: "1.234"
-function sayi(n) { return _tlBicim.format(y2(n)); }
+function sayi(n) { return tutarGizli ? "••••" : _tlBicim.format(y2(n)); }
 // Takvim kutusu için kısa yazım: 12.500 · 125B · 1,3M
 function kisa(n) {
+  if (tutarGizli) return "•••";
   n = Math.abs(Math.round(n));
   if (n >= 1e6) return (n / 1e6).toLocaleString("tr-TR", { maximumFractionDigits: 1 }) + "M";
   if (n >= 1e5) return Math.round(n / 1e3) + "B";
@@ -89,6 +95,12 @@ function ekliGun(n) {
   const son = n % 10, onlar = n % 100;
   const ek = { 1: "i", 2: "si", 3: "ü", 4: "ü", 5: "i", 6: "sı", 7: "si", 8: "i", 9: "u", 0: onlar === 0 ? "ü" : (onlar === 10 || onlar === 30 ? "u" : "si") }[son];
   return n + "’" + ek;
+}
+
+// 9 → "9’undan", 22 → "22’sine", 23 → "23’ündeki" (son: "dan" | "a" | "daki")
+function gunEki(n, son) {
+  const g = ekliGun(n), kalin = /[ıu]$/.test(g);
+  return g + "n" + (kalin ? son : { dan: "den", a: "e", daki: "deki" }[son]);
 }
 
 // ---------- Metin karşılaştırma ----------

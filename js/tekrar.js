@@ -129,10 +129,16 @@ ALT_SAYFALAR.tekrarlar = function () {
 };
 
 let TF = null;
-function tekrarYeni() {
-  TF = { yeni: true, tip: "gider", grupId: "faturalar", kalemId: null, hesapId: (tumHesaplar().find(h => !kartMi(h)) || tumHesaplar()[0]).id, tutar: "", not: "",
+// secenek.abonelik: Abonelikler ekranındaki "Abonelik ekle" (adı yazılır, kalemi seçilen grupta kendiliğinden açılır)
+function tekrarYeni(secenek) {
+  TF = { yeni: true, tip: "gider", grupId: "faturalar", kalemId: null, hesapId: (tumHesaplar().find(h => !kartMi(h)) || gorunurHesaplar()[0]).id, tutar: "", not: "",
     siklik: "ay", aralik: 1, gun: String(+bugun().slice(8, 10)), haftaGunu: haftaGunu(bugun()), ay: +bugun().slice(5, 7), gunSayisi: "",
     baslangic: bugun(), bitis: "", kesin: false, hata: "", silOnay: false };
+  if (secenek && secenek.abonelik) {
+    const sonHesap = hesapBul(oku("sifir_sonHesap", null));
+    Object.assign(TF, { abonelikYeni: true, abonelik: true, ad: "", grupId: (giderGruplari().find(abonelikGrubuMu) || {}).id || null });
+    if (sonHesap) TF.hesapId = sonHesap.id;
+  }
   panelAc(tekrarFormu);
 }
 TIK["tekrar-duzenle"] = el => {
@@ -142,11 +148,12 @@ TIK["tekrar-duzenle"] = el => {
   panelAc(tekrarFormu);
 };
 function tekrarFormu() {
-  let g = '<div class="segment">' + [["gider", "Gider"], ["gelir", "Gelir"]].map(([id, ad]) => '<button type="button" data-is="tf-tip" data-tip="' + id + '" class="' + (TF.tip === id ? "secili" : "") + '">' + ad + "</button>").join("") + "</div>";
+  let g = TF.abonelikYeni ? '<div class="alan"><label for="tf-ad">Abonelik adı</label><div class="girdi"><input id="tf-ad" data-tf="ad" value="' + esc(TF.ad) + '" placeholder="Örn. Netflix" autocomplete="off"></div></div>'
+    : '<div class="segment">' + [["gider", "Gider"], ["gelir", "Gelir"]].map(([id, ad]) => '<button type="button" data-is="tf-tip" data-tip="' + id + '" class="' + (TF.tip === id ? "secili" : "") + '">' + ad + "</button>").join("") + "</div>";
   g += '<div class="alan"><label for="tf-tutar">Tutar</label><div class="girdi buyuk"><input id="tf-tutar" data-tf="tutar" inputmode="decimal" placeholder="0" value="' + esc(TF.tutar) + '" autocomplete="off"><span class="birim">₺</span></div></div>';
   if (TF.tip === "gider") {
     g += cipSatiri("Grup", giderGruplari().map(gr => cip(esc(gr.ad), gr.id === TF.grupId, 'data-is="tf-grup" data-id="' + gr.id + '"')).join(""));
-    g += cipSatiri("Kalem", (grupBul(TF.grupId) || { kalemler: [] }).kalemler.filter(k => !k.gizli && !k.sabit).map(k => cip(esc(k.ad), k.id === TF.kalemId, 'data-is="tf-kalem" data-id="' + k.id + '"')).join("") || '<span class="bilgi-yazi">Bu grupta kalem yok</span>');
+    if (!TF.abonelikYeni) g += cipSatiri("Kalem", (grupBul(TF.grupId) || { kalemler: [] }).kalemler.filter(k => !k.gizli && !k.sabit).map(k => cip(esc(k.ad), k.id === TF.kalemId, 'data-is="tf-kalem" data-id="' + k.id + '"')).join("") || '<span class="bilgi-yazi">Bu grupta kalem yok</span>');
   } else g += cipSatiri("Kalem", D.kategoriler.gelir.filter(k => !k.gizli).map(k => cip(esc(k.ad), k.id === TF.kalemId, 'data-is="tf-kalem" data-id="' + k.id + '"')).join(""));
   g += cipSatiri("Hesap", hesapCipleri(TF.hesapId, "tf-hesap"));
   const sik = TF.siklik === "ay" ? "ay" + TF.aralik : TF.siklik === "hafta" ? "hafta" : TF.siklik === "yil" ? "yil" : TF.siklik;
@@ -163,6 +170,7 @@ function tekrarFormu() {
   g += '<div class="yan-yana"><div class="alan"><label for="tf-baslangic">Başlangıç</label><div class="girdi"><input id="tf-baslangic" type="date" data-tf="baslangic" value="' + esc(TF.baslangic) + '"></div></div>' +
     '<div class="alan"><label for="tf-bitis">Bitiş</label><div class="girdi"><input id="tf-bitis" type="date" data-tf="bitis" value="' + esc(TF.bitis || "") + '"></div></div></div>';
   g += '<label class="onay-kutusu"><input type="checkbox" data-is="tf-kesin"' + (TF.kesin ? " checked" : "") + '><span class="kare" aria-hidden="true"></span><span>Bütçeye dahil</span></label>';
+  if (TF.tip === "gider" && !TF.abonelikYeni) g += '<label class="onay-kutusu"><input type="checkbox" data-is="tf-abonelik"' + (abonelikMi(TF) ? " checked" : "") + '><span class="kare" aria-hidden="true"></span><span>Aboneliklerde göster</span></label>';
   g += '<div class="alan"><label for="tf-not">Not</label><div class="girdi"><input id="tf-not" data-tf="not" value="' + esc(TF.not || "") + '" placeholder="İsteğe bağlı" autocomplete="off"></div></div>';
   if (TF.hata) g += '<div class="hata-yazi" role="alert">' + esc(TF.hata) + "</div>";
   let ayak = "";
@@ -172,7 +180,7 @@ function tekrarFormu() {
   }
   ayak += '<button type="button" class="dugme" data-is="tf-kaydet">Kaydet</button>';
   return {
-    baslik: TF.yeni ? "Yeni tekrar" : "Tekrarı düzenle", altBaslik: TF.yeni ? "" : "Silinse de girilmiş kayıtlar kalır", govde: g, ayak, uzun: true,
+    baslik: TF.abonelikYeni ? "Yeni abonelik" : TF.yeni ? "Yeni tekrar" : "Tekrarı düzenle", altBaslik: TF.yeni ? "" : "Silinse de girilmiş kayıtlar kalır", govde: g, ayak, uzun: true,
     sonra: k => k.querySelectorAll("[data-tf]").forEach(i => i.addEventListener("input", () => { TF[i.dataset.tf] = i.value; }))
   };
 }
@@ -192,6 +200,7 @@ TIK["tf-hgun"] = el => { TF.haftaGunu = +el.dataset.id; panelTazele(); };
 TIK["tf-ay"] = el => { TF.ay = +el.dataset.id; panelTazele(); };
 TIK["tf-gun"] = el => { TF.gun = el.dataset.id; panelTazele(); };
 TIK["tf-kesin"] = el => { TF.kesin = el.checked; };
+TIK["tf-abonelik"] = el => { TF.abonelik = el.checked; };
 TIK["tf-durdur"] = () => {
   const r = D.tekrarlar.find(x => x.id === TF.id);
   r.durdu = !r.durdu;
@@ -207,15 +216,21 @@ TIK["tf-kaydet"] = () => {
   const hata = m => { TF.hata = m; panelTazele(); };
   const tutar = tutarOku(TF.tutar);
   if (!(tutar > 0)) return hata("Tutarı yaz.");
-  if (!TF.kalemId) return hata("Kalem seç.");
+  if (TF.abonelikYeni) {
+    if (!(TF.ad || "").trim()) return hata("Aboneliğin adını yaz.");
+    if (!grupBul(TF.grupId)) return hata("Grup seç.");
+  } else if (!TF.kalemId) return hata("Kalem seç.");
   if (!TF.baslangic) return hata("Başlangıç tarihini seç.");
   if (TF.bitis && TF.bitis < TF.baslangic) return hata("Bitiş başlangıçtan önce olamaz.");
   let siklik = TF.siklik, aralik = TF.aralik || 1;
   if (siklik === "gun28" || siklik === "gun30") { aralik = +siklik.slice(3); siklik = "gun"; }
   if (siklik === "gunN") { aralik = parseInt(TF.gunSayisi, 10); if (!(aralik > 0)) return hata("Gün sayısını yaz."); siklik = "gun"; }
+  if (TF.abonelikYeni) TF.kalemId = kalemEkle("gider", TF.grupId, TF.ad).id; // aynı adlı kalem varsa o kullanılır
   const b = kalemBul(TF.kalemId);
   const veri = { tip: TF.tip, grupId: TF.tip === "gider" ? TF.grupId : "gelir", kalemId: TF.kalemId, kalemAd: b ? b.kalem.ad : "", hesapId: TF.hesapId, tutar, not: (TF.not || "").trim(),
     siklik, aralik, gun: TF.gun === "son" ? "son" : +TF.gun, haftaGunu: +TF.haftaGunu, ay: +TF.ay, baslangic: TF.baslangic, bitis: TF.bitis || "", kesin: !!TF.kesin };
+  // Seçilmediyse yazılmaz: adı "Abonelik" ile başlayan gruptakiler kendiliğinden abonelik sayılır
+  if (TF.tip === "gider" && typeof TF.abonelik === "boolean") veri.abonelik = TF.abonelik;
   if (TF.yeni) {
     // Geçmiş başlangıçla eklenirse aradaki günler hemen girilir (tekrarlariUygula)
     D.tekrarlar.push(Object.assign({ id: uid(), atlanan: [], son: gunEkle(TF.baslangic, -1) }, veri));

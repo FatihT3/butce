@@ -14,7 +14,7 @@ EKRANLAR.hesaplar = function () {
   const nv = netVarlik();
   let html = '<div class="yigin">' + netVarlikKarti(nv);
   D.hesaplar.basliklar.forEach(bs => {
-    const l = tumHesaplar().filter(h => h.baslikId === bs.id);
+    const l = gorunurHesaplar().filter(h => h.baslikId === bs.id);
     if (!l.length && bs.tur !== "kart") return;
     let sag = "";
     if (bs.tur === "kart" && l.length) {
@@ -38,6 +38,11 @@ EKRANLAR.hesaplar = function () {
         '<span class="ana"><b>' + esc(h.ad) + "</b><small>" + esc(alt) + "</small></span>" + tutar + "</button>";
     }).join("") + "</div></div>";
   });
+  const gizli = gizliKartlar();
+  if (gizli.length) {
+    const t = y2(gizli.reduce((a, h) => a + kartDurumu(h).kullanilan, 0));
+    html += '<div class="kutu"><button type="button" class="satir" data-is="ayar-ac" data-tip="gizliKartlar">' + simge("kart", "#9AA3B2", 22) + '<span class="ana"><b>Gizli kartlar</b><small>' + gizli.length + ' kart</small></span><span class="tutar">' + (t ? "−" : "") + tl(t) + "</span></button></div>";
+  }
   html += '<div style="display:flex;gap:10px"><button type="button" class="ekle-dugme" data-is="hesap-ekle">' + simge("arti", "#7AA7FF", 20, 2) + 'Hesap ekle</button><button type="button" class="ekle-dugme" style="flex:0 0 auto;width:auto;padding:0 18px" data-is="baslik-yeni">' + simge("arti", "#7AA7FF", 20, 2) + "Başlık</button></div></div>";
   return html;
 };
@@ -101,6 +106,17 @@ function hareketSatiri(m) {
 }
 TIK["esitleme-bilgi"] = () => bildir("Eşitlemeleri Ayarlar › Eşitlemeler’den gidere ya da gelire çevirebilirsin.");
 
+// ---------- Gizli kartlar (1.8) ----------
+ALT_SAYFALAR.gizliKartlar = () => {
+  const l = gizliKartlar();
+  return {
+    baslik: "Gizli kartlar",
+    govde: '<div class="yigin">' + (l.length ? '<div class="kutu">' + l.map(h => { const b = kartDurumu(h).kullanilan; return '<button type="button" class="satir" data-is="hesap-ac" data-id="' + h.id + '">' + hesapSimgesi(h) + '<span class="ana"><b>' + esc(h.ad) + '</b></span><span class="tutar">' + (b ? "−" : "") + tl(b) + "</span></button>"; }).join("") + "</div>" : '<div class="kutu bos-durum">Gizli kart yok.</div>') +
+      '<div class="bilgi-yazi" style="padding:0 4px">Borçları net varlıkta sayılmaya devam eder. Yeniden kullanmak için karta girip “Kartı göster”e dokun.</div></div>'
+  };
+};
+TIK["kart-goster"] = el => { const h = hesapBul(el.dataset.id); delete h.gizli; delete h.silindi; kaydet("hesaplar"); UI.yigin = []; ciz(true); bildir(h.ad + " yeniden görünüyor"); };
+
 // ---------- Kart ayrıntısı ----------
 ALT_SAYFALAR.kart = function (s) {
   const h = hesapBul(s.id);
@@ -109,6 +125,7 @@ ALT_SAYFALAR.kart = function (s) {
   const e = st.ekstre;
   const duzenle = '<button type="button" class="ikon-dugme" data-is="hesap-duzenle" data-id="' + h.id + '" aria-label="Kartı düzenle">' + simge("duzenle", "#F2F4F7") + "</button>";
   let html = '<div class="yigin">';
+  if (h.gizli || h.silindi) html += '<button type="button" class="ekle-dugme" data-is="kart-goster" data-id="' + h.id + '">Kartı göster</button>';
   // Üst kart: bu ekstreye kalan + kullanılabilir
   html += '<div class="kutu kutu-ic">';
   if (e) {
@@ -149,7 +166,7 @@ ALT_SAYFALAR.kart = function (s) {
         '<div class="cubuk-grafik" role="img" aria-label="Önümüzdeki ekstrelere düşen taksitler">' + tk.aylar.map((a, i) =>
           "<div>" + (a.tutar ? "<em>" + sayi(a.tutar) + "</em>" : "") + '<div class="c' + (i ? " sonra" : "") + '" style="height:' + Math.max(3, a.tutar / enCok * 90) + 'px"></div><small>' + a.etiket + "</small></div>").join("") + "</div></div></div>";
       if (tk.devam.length) html += '<div class="bolum"><div class="bolum-baslik"><span>Devam eden taksitler</span></div><div class="kutu">' + tk.devam.map(d =>
-        '<div class="satir"><span class="ana"><b>' + esc(d.ad) + "</b><small>" + d.odenen + "/" + d.sayi + ' taksit ödendi</small></span><span class="tutar">' + tl(d.aylik) + ' <span class="soluk" style="font-weight:500">/ ay</span></span></div>').join("") + "</div></div>";
+        '<div class="satir"><span class="ana"><b>' + esc(d.ad) + "</b><small>" + d.odenen + "/" + d.sayi + ' taksit karta yansıdı</small></span><span class="tutar">' + tl(d.aylik) + ' <span class="soluk" style="font-weight:500">/ ay</span></span></div>').join("") + "</div></div>";
     }
   }
   html += "</div>";
@@ -201,15 +218,15 @@ TIK["kart-esitle"] = el => {
     return {
       baslik: "Bankayla eşitle", altBaslik: h.ad,
       govde: '<div class="alan"><label for="f-banka">Bankanın gösterdiği dönem borcu</label><div class="girdi buyuk"><input id="f-banka" data-esitle inputmode="decimal" placeholder="0" value="' + esc(banka) + '" autocomplete="off"><span class="birim">₺</span></div></div>' +
-        '<div class="kutu"><div class="satir"><span class="ana"><b>Uygulamada</b></span><span class="tutar">' + tl(e.kalan) + "</span></div>" +
-        '<div class="satir"><span class="ana"><b>Düzeltme</b></span><span class="tutar" id="esitle-fark">' + (fark === null ? "—" : fark === 0 ? "Fark yok" : (fark > 0 ? "+" : "−") + tl(Math.abs(fark))) + "</span></div></div>",
+        '<div class="kutu"><div class="satir"><span class="ana"><b>Uygulamada</b></span><span class="tutar">' + tlAcik(e.kalan) + "</span></div>" +
+        '<div class="satir"><span class="ana"><b>Düzeltme</b></span><span class="tutar" id="esitle-fark">' + (fark === null ? "—" : fark === 0 ? "Fark yok" : (fark > 0 ? "+" : "−") + tlAcik(Math.abs(fark))) + "</span></div></div>",
       ayak: '<button type="button" class="dugme" data-is="esitle-kaydet" data-id="' + h.id + '">Eşitle</button>',
       sonra: kutu => {
         const i = kutu.querySelector("[data-esitle]");
         i.addEventListener("input", () => {
           banka = i.value;
           const f = y2(tutarOku(banka) - e.kalan);
-          $("esitle-fark").textContent = banka === "" ? "—" : f === 0 ? "Fark yok" : (f > 0 ? "+" : "−") + tl(Math.abs(f));
+          $("esitle-fark").textContent = banka === "" ? "—" : f === 0 ? "Fark yok" : (f > 0 ? "+" : "−") + tlAcik(Math.abs(f));
         });
       }
     };
@@ -291,21 +308,13 @@ TIK["hf-kaydet"] = () => {
   kaydet("hesaplar");
   HF = null; panelKapat(); ciz();
 };
-TIK["hf-sil"] = () => {
-  const h = hesapBul(HF.id);
-  if (hareketler(h.id).length) { HF.hata = "Hareketi olan hesabın silinmesi (hareketleri başka hesaba taşıyarak) sonraki aşamada gelecek."; return panelTazele(); }
-  if (tumHesaplar().length === 1) { HF.hata = "Son hesap silinemez."; return panelTazele(); }
-  if (!HF.silOnay) { HF.silOnay = true; return panelTazele(); }
-  D.hesaplar.hesaplar = D.hesaplar.hesaplar.filter(x => x.id !== h.id);
-  kaydet("hesaplar");
-  HF = null; tumPanelleriKapat(); UI.yigin = []; ciz(true);
-};
+// Silme (hf-sil): ayarlar.js
 
 // =====================================================
 // NET VARLIK (Hesaplar'ın en üstü)
 // Net varlık = kart dışı hesapların bakiyesi + birikim (güncel kurla TL) − kart borçları (ileri tarihli taksitler dahil;
 //            ileri tarihli ödeme ve tek çekim harcama dahil değil, karta fazla ödenen para Hesaplar'a eklenir)
-//            − kalan borçlar (güncel kurla TL; kuru olmayan döviz/altın borcu sayılmaz).
+//            − kalan borçlar (güncel kurla TL; kuru olmayan döviz/altın sayılmaz, bu kartta yazılır).
 // Grafik: son 12 ayın sonundaki net varlık. Geçmiş ay için: o güne kadarki hareketler; kartta o güne kadar yapılmış
 // taksitli alışverişlerin ileri taksitleri de borç sayılır; borcun kalanı = bugünkü kalan + o günden sonra yapılan ödemeler
 // (borcun başladığı tarih bilinmediği için o ayda da var sayılır). Döviz/altın hep bugünkü kurla.
@@ -313,6 +322,7 @@ TIK["hf-sil"] = () => {
 function netVarlik(tarih) {
   const t = tarih || bugun();
   let hesap = 0, kart = 0, birikim = 0, borc = 0;
+  const kursuz = new Set(); // kuru hiç alınamadığı için katılmayan birimler (1.8: ekranda yazılır)
   tumHesaplar().forEach(h => {
     if (!kartMi(h)) { hesap += bakiye(h, t); return; }
     // O güne kadarki hareketler + o güne kadar alınmış taksitlerin sonraki taksitleri
@@ -326,17 +336,25 @@ function netVarlik(tarih) {
   D.birikimler.forEach(s => {
     const m = s.hareketler.reduce((a, x) => a + (x.tarih <= t ? x.miktar : 0), 0);
     const v = tlKarsilik(s.birim, m);
-    if (v !== null) birikim += v;
+    if (v !== null) birikim += v; else if (Math.abs(m) > 0.0004) kursuz.add(s.birim);
   });
   D.borclar.forEach(b => {
     const sonra = b.odemeler.reduce((a, o) => a + (o.tarih > t ? o.miktar : 0), 0);
     const kalan = Math.min(b.toplam, borcKalan(b) + sonra);
     const v = tlKarsilik(b.birim, kalan);
-    if (v !== null) borc += v;
+    if (v !== null) borc += v; else if (kalan > 0.0004) kursuz.add(b.birim);
   });
-  const r = { hesap: y2(hesap), kart: y2(kart), birikim: y2(birikim), borc: y2(borc) };
+  const r = { hesap: y2(hesap), kart: y2(kart), birikim: y2(birikim), borc: y2(borc), kursuz: [...kursuz] };
   r.net = y2(r.hesap + r.birikim - r.kart - r.borc);
   return r;
+}
+// "Altın ve Euro toplama katılmadı, güncel fiyat alınamadı." + Yenile
+function kursuzUyarisi(birimler) {
+  if (!birimler.length) return "";
+  const l = [...new Set(birimler.map(b => b.startsWith("ALTIN") ? "Altın" : birimAdi(b)))];
+  const ad = l.length > 1 ? l.slice(0, -1).join(", ") + " ve " + l[l.length - 1] : l[0];
+  return '<div style="display:flex;align-items:center;gap:8px;margin-top:10px">' + simge("uyari", "#F2A65A", 16) +
+    '<span class="uyari-renk" style="flex:1;font-size:13px">' + ad + ' toplama katılmadı, güncel fiyat alınamadı.</span><button type="button" class="kucuk-dugme mavi" data-is="kur-yenile">Yenile</button></div>';
 }
 function netVarlikKarti(nv) {
   // Son 12 ayın sonu (bu ay için bugün)
@@ -359,7 +377,7 @@ function netVarlikKarti(nv) {
     '<div class="nv-aylar">' + [0, 3, 6, 9, 11].map(i => '<span' + (i === 11 ? ' style="color:var(--yazi);font-weight:600"' : "") + ">" + AYLAR_KISA[+noktalar[i].ay.slice(5, 7) - 1] + "</span>").join("") + "</div>";
   return '<div class="kutu kutu-ic"><div class="soluk" style="font-size:13px">Net varlık</div>' +
     '<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><div class="buyuk-tutar' + (nv.net < 0 ? " gider-renk" : "") + '">' + tlIsaretli(nv.net).replace("+", "") + "</div>" +
-    (fark ? '<b class="' + (fark > 0 ? "gelir-renk" : "gider-renk") + '" style="font-size:14px">' + tlIsaretli(fark) + " bu ay</b>" : "") + "</div>" +
+    (fark ? '<b class="' + (fark > 0 ? "gelir-renk" : "gider-renk") + '" style="font-size:14px">' + tlIsaretli(fark) + " bu ay</b>" : "") + "</div>" + kursuzUyarisi(nv.kursuz) +
     grafik +
     '<div class="bilgi-izgara" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--cizgi)">' +
     "<div><small>Hesaplar</small><b>" + tlIsaretli(nv.hesap).replace("+", "") + "</b></div>" +

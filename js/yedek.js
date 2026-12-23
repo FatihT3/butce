@@ -16,7 +16,8 @@ ALT_SAYFALAR.yedek = function () {
       '<div class="kutu">' + ayarSatiri("yedek", "Yedek al", "", 'data-is="yedek-al"') +
       '<label class="satir" style="position:relative;cursor:pointer">' + simge("esitle", "#7AA7FF", 20) + '<span class="ana"><b>Yedekten geri yükle</b><small>Eski bütçe uygulamasının yedeği de olur. Var olan kayıtlar silinmez.</small></span>' +
       '<input type="file" accept=".json,application/json" data-yedek-dosya style="position:absolute;inset:0;opacity:0"></label>' +
-      ayarSatiri("liste", "Excel’e aktar", "", 'data-is="excel-aktar"') + "</div>" +
+      ayarSatiri("liste", "Excel’e aktar", "", 'data-is="excel-aktar"') +
+      (ayrilanBozuklar().length ? ayarSatiri("uyari", "Okunamayan eski veri", "", 'data-is="bozuk-ayrilan"') : "") + "</div>" +
       '<div class="bilgi-yazi" style="padding:0 4px">Veriler sadece bu telefonda durur. Telefon değişirse ya da Safari verileri silinirse yedek dosyası olmadan geri gelmez; ara sıra yedek alıp dosyayı iCloud Drive’a kaydet.</div></div>'
   };
 };
@@ -39,7 +40,7 @@ TIK["yedek-al"] = async () => {
   const veri = { uygulama: "sifir-butce", surum: SURUM, yedekTarihi: new Date().toISOString() };
   YEDEK_ALANLARI.forEach(a => { veri[a] = D[a]; });
   const ok = await dosyaVer("butce-yedek-" + bugun() + ".json", JSON.stringify(veri), "application/json");
-  if (ok) { D.ayarlar.sonYedek = bugun(); kaydet("ayarlar"); ciz(); bildir("Yedek hazır"); }
+  if (ok) { D.ayarlar.sonYedek = bugun(); yaz(ANAHTAR.ayarlar, D.ayarlar); ciz(); bildir("Yedek hazır"); }
 };
 
 function yedekKur() {
@@ -56,6 +57,7 @@ function yedekKur() {
       if (!v || (v.uygulama !== "sifir-butce" && !eski)) return bildir("Bu dosya bir bütçe yedeği değil.");
       // Ayarlar yedeğe mi uygulamaya mı göre olsun? (renkler, adlar, sıralar, dönem günü, tema…)
       const yukle = yedegeGore => {
+        if (veriBozuk()) return bozukKurtar(() => eski ? eskiYedekYukle(v, yedegeGore) : yedekBirlestir(v, yedegeGore));
         const n = eski ? eskiYedekYukle(v, yedegeGore) : yedekBirlestir(v, yedegeGore);
         ciz(); bildir((n ? n + " kayıt eklendi" : "Yeni kayıt yok, hepsi zaten vardı") + (yedegeGore ? " · ayarlar yedekteki gibi" : ""));
       };
@@ -67,6 +69,62 @@ function yedekKur() {
     r.readAsText(f);
   });
 }
+
+// ---------- Okunamayan veri (1.8) ----------
+// Açılışta bir veri okunamazsa uygulama açılmaz, bu ekran çıkar. Seçim yapılana kadar telefondaki hiçbir şey değişmez.
+// Yedek yüklenince ya da yedeksiz devam edilince okunamayan metin silinmez, sifir_bozuk_ anahtarına ayrılır (Yedekle'den verilir).
+const BOZUK_ADLARI = { kayitlar: "gelir ve giderler", havaleler: "havaleler", kategoriler: "kategoriler", hesaplar: "hesaplar", esitlemeler: "eşitlemeler", ayarlar: "ayarlar",
+  borclar: "borçlar", birikimler: "birikimler", tekrarlar: "tekrarlayan işlemler", etiketler: "etiketler" };
+const BOZUK_ON = "sifir_bozuk_";
+const ayrilanBozuklar = () => Object.keys(localStorage).filter(k => k.startsWith(BOZUK_ON)).sort();
+function bozukEkrani() {
+  temaUygula();
+  tiklamaKur();
+  yedekKur();
+  $("arti").hidden = true; $("alt-menu").hidden = true;
+  const l = Object.keys(BOZUK).map(a => BOZUK_ADLARI[a]).join(", ");
+  $("sayfa").innerHTML = '<div class="yigin" style="padding-top:calc(env(safe-area-inset-top) + 24px)"><h1 style="font-size:24px;margin:0 4px">Bazı veriler okunamadı</h1>' +
+    '<div class="kutu kutu-ic"><p style="margin:0">Okunamayan: <b>' + esc(l) + '</b>.</p><p style="margin:10px 0 0">Hiçbir şey silinmedi ve üstüne yazılmadı. Son yedeğini yükleyerek devam edebilirsin. Okunabilen veriler korunur, yedekteki eksikler eklenir.</p></div>' +
+    '<label class="dugme" style="position:relative;cursor:pointer">Yedekten geri yükle<input type="file" accept=".json,application/json" data-yedek-dosya style="position:absolute;inset:0;opacity:0"></label>' +
+    '<button type="button" class="dugme ikincil" data-is="bozuk-ver">Okunamayan veriyi dosyaya kaydet</button>' +
+    '<button type="button" class="dugme ikincil" data-is="bozuk-yeniden">Yeniden dene</button>' +
+    '<button type="button" class="dugme tehlike" data-is="bozuk-yedeksiz">Yedeğim yok, devam et</button></div>';
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) guncellemeKur();
+}
+TIK["bozuk-ver"] = () => dosyaVer("butce-okunamayan-" + bugun() + ".txt", Object.keys(BOZUK).map(a => ANAHTAR[a] + "\n" + BOZUK[a]).join("\n\n"), "text/plain");
+TIK["bozuk-yeniden"] = () => location.reload();
+TIK["bozuk-yedeksiz"] = () => sor("Yedeksiz devam edilsin mi?", "Okunamayan bölümler boş başlar: " + Object.keys(BOZUK).map(a => BOZUK_ADLARI[a]).join(", ") + ". Okunamayan veri silinmez, Ayarlar › Yedekle’de durur.", [
+  { yazi: "Vazgeç" },
+  { yazi: "Boş başla", tur: "tehlike", is: () => bozukKurtar(null) }
+]);
+// Okunamayan metinleri kenara ayırır, sonra yedeği yükler. Olmazsa her şey eski yerine döner.
+function bozukKurtar(yukle) {
+  const ham = Object.assign({}, BOZUK), ek = "_" + Date.now(), ayrilan = [];
+  let n = 0;
+  try {
+    Object.keys(ham).forEach(a => {
+      ayrilan.push(a);
+      localStorage.removeItem(ANAHTAR[a]); // önce yer açılır, iki kopya sığmayabilir
+      localStorage.setItem(BOZUK_ON + a + ek, ham[a]);
+      delete BOZUK[a];
+    });
+    if (yukle) n = yukle();
+  } catch (e) {
+    ayrilan.forEach(a => { localStorage.removeItem(BOZUK_ON + a + ek); localStorage.setItem(ANAHTAR[a], ham[a]); });
+    veriYukle();
+    if (!(e instanceof KayitHatasi)) console.error(e);
+    return sor("Devam edilemedi", "Yazacak yer kalmamış ya da yedek dosyası bozuk olabilir. Telefondaki veriler olduğu gibi duruyor. Önce okunamayan veriyi dosyaya kaydet, sonra başka bir yedekle dene.", [{ yazi: "Tamam" }]);
+  }
+  if (!yukle) return location.reload();
+  sor("Yedek yüklendi", (n ? n + " kayıt eklendi." : "Yedekte yeni kayıt yoktu.") + " Yedekten sonra girdiklerin eksik olabilir, kontrol et.", [{ yazi: "Tamam", is: () => location.reload() }]);
+  $("soru-perde").addEventListener("click", () => location.reload());
+}
+TIK["bozuk-ayrilan"] = () => sor("Okunamayan eski veri", "Uygulamanın okuyamadığı veri burada saklanıyor. Dosyaya kaydedebilir ya da artık gerekmiyorsa silebilirsin.", [
+  { yazi: "Dosyaya kaydet", is: () => dosyaVer("butce-okunamayan-" + bugun() + ".txt", ayrilanBozuklar().map(k => k + "\n" + localStorage.getItem(k)).join("\n\n"), "text/plain") },
+  { yazi: "Sil", tur: "tehlike", is: () => { ayrilanBozuklar().forEach(k => localStorage.removeItem(k)); ciz(); } },
+  { yazi: "Vazgeç", tur: "ikincil" }
+]);
+
 // Birleştirme: dizilerde aynı id'li kayıt atlanır (kayıtlar, havaleler…).
 // yedegeGore (1.4, geri yüklerken sorulur): kullanıcının seçtiği her şey yedekteki gibi olur: grup/kalem adları,
 // gizli kalemler, sıralar, grup renkleri, hesap adları ve kart ayarları, borç/birikim/etiket/tekrar ayarları, bütçeler,
@@ -107,7 +165,7 @@ function yedekBirlestir(v, yedegeGore) {
       if (!var_) { D.hesaplar.hesaplar.push(h); return; }
       // Hiç kullanılmamış, bakiyesi 0 olan hesap yedektekinin bütün bilgilerini alır; diğerinde ad ve kart ayarları
       if (!var_.baslangic && !hareketler(var_.id).length) Object.assign(var_, h);
-      else if (yedegeGore) ata(var_, h, ["ad", "limit", "kesimGunu", "sonOdemeGunu", "asgariOran", "kesimSonraki"]);
+      else if (yedegeGore) ata(var_, h, ["ad", "limit", "kesimGunu", "sonOdemeGunu", "asgariOran", "kesimSonraki", "gizli", "silindi"]);
       if (yedegeGore && h.baslikId && baslikBul(h.baslikId)) var_.baslikId = h.baslikId;
     });
     if (yedegeGore) {
@@ -196,12 +254,14 @@ function yedekBirlestir(v, yedegeGore) {
   // Ayarlar: dönem başlangıç günü, görünüm, yuvarlama, kredi taksidi, grafik, bütçeler, işyeri hafızası yedekteki gibi olur
   if (v.ayarlar) {
     const a = v.ayarlar, gecerli = {
-      donemGunu: x => Number.isInteger(x) && x >= 1 && x <= 31, yuvarla: x => ["asagi", "yukari"].includes(x), krediOdeme: x => ["hatirlat", "oto"].includes(x),
+      donemGunu: x => Number.isInteger(x) && x >= 1 && x <= 31, // 28'den büyükse aşağıda 28 olur
+      yuvarla: x => ["asagi", "yukari"].includes(x), krediOdeme: x => ["hatirlat", "oto"].includes(x),
       mod: x => typeof x === "string", renk: x => typeof x === "string", grafik: x => typeof x === "string"
     };
     const isyerleri = a.isyerleri && typeof a.isyerleri === "object" ? a.isyerleri : {}, butceler = a.butceler && typeof a.butceler === "object" ? a.butceler : {};
     if (yedegeGore) {
       Object.keys(gecerli).forEach(k => { if (gecerli[k](a[k])) D.ayarlar[k] = a[k]; });
+      D.ayarlar.donemGunu = donemGunu();
       D.ayarlar.isyerleri = Object.assign(D.ayarlar.isyerleri || {}, isyerleri);
       Object.keys(butceler).forEach(g => { D.ayarlar.butceler[g] = butceler[g]; });
       if (typeof temaUygula === "function") temaUygula();
@@ -212,7 +272,7 @@ function yedekBirlestir(v, yedegeGore) {
     }
   }
   hazirlariTamamla();
-  YEDEK_ALANLARI.forEach(a => kaydet(a));
+  kaydet(...YEDEK_ALANLARI);
   return n;
 }
 
@@ -230,8 +290,7 @@ function eskiYedekYukle(v, yedegeGore) {
   const c = eskiYedekCevir(v);
   if (bos && c.hesaplar.hesaplar.length) {
     // Eski hesaplar olduğu gibi gelir; yeni uygulamada ilk açılışta yazılan Cüzdan bakiyesi eskisininkiyle değişir
-    D.hesaplar = c.hesaplar;
-    kaydet("hesaplar");
+    D.hesaplar = c.hesaplar; // yedekBirlestir hepsini birlikte yazar
     delete c.hesaplar;
   }
   return yedekBirlestir(c, yedegeGore);
@@ -370,11 +429,11 @@ TIK["excel-aktar"] = () => {
     (k.taksitGrup ? "Taksit " + k.taksitNo + "/" + k.taksitSayisi + " " : "") + (k.not || "") + (k.etiketId && etiketBul(k.etiketId) ? (k.not || k.taksitGrup ? " · " : "") + "Etiket: " + etiketBul(k.etiketId).ad : "")));
   D.havaleler.forEach(t => ekle(t.tarih, t.saat, "Havale", "", "", hesapAdi(t.kaynak) + " → " + hesapAdi(t.hedef), t.tutar, "", t.not));
   D.borclar.forEach(b => {
-    if (b.girisHesapId && b.girisMiktar) ekle(b.girisTarih || bugun(), "", b.tur === "kredi" ? "Kredi çekildi" : "Borç alındı", "", b.ad, hesapAdi(b.girisHesapId), b.girisMiktar, birimli(b.birim, b.toplam), b.not);
-    b.odemeler.forEach(o => ekle(o.tarih, "", o.kapama ? "Borç kapatma" : "Borç ödemesi", "", b.ad, o.hesapId ? hesapAdi(o.hesapId) : "", -(b.birim === "TL" ? o.miktar : o.tlTutar || 0), birimli(b.birim, o.miktar), ""));
+    if (b.girisHesapId && b.girisMiktar) ekle(b.girisTarih || bugun(), "", b.tur === "kredi" ? "Kredi çekildi" : "Borç alındı", "", b.ad, hesapAdi(b.girisHesapId), b.girisMiktar, birimli(b.birim, b.toplam, true), b.not);
+    b.odemeler.forEach(o => ekle(o.tarih, "", o.kapama ? "Borç kapatma" : "Borç ödemesi", "", b.ad, o.hesapId ? hesapAdi(o.hesapId) : "", -(b.birim === "TL" ? o.miktar : o.tlTutar || 0), birimli(b.birim, o.miktar, true), ""));
   });
   D.birikimler.forEach(s => s.hareketler.forEach(h => ekle(h.tarih, "", h.miktar >= 0 ? "Birikim yatırma" : "Birikimden çekme", "", s.ad, h.hesapId ? hesapAdi(h.hesapId) : "",
-    h.hesapId ? (h.miktar >= 0 ? -1 : 1) * (s.birim === "TL" ? Math.abs(h.miktar) : h.tlTutar || 0) : 0, birimli(s.birim, Math.abs(h.miktar)), h.not)));
+    h.hesapId ? (h.miktar >= 0 ? -1 : 1) * (s.birim === "TL" ? Math.abs(h.miktar) : h.tlTutar || 0) : 0, birimli(s.birim, Math.abs(h.miktar), true), h.not)));
   satirlar.sort((a, b) => a.tarih.localeCompare(b.tarih));
   const csv = "﻿" + ["Tarih;Saat;Tür;Grup;Kalem;Hesap;Tutar (₺);Miktar;Not"].concat(satirlar.map(s => s.d.map(hucre).join(";"))).join("\r\n");
   dosyaVer("butce-" + bugun() + ".csv", csv, "text/csv");
@@ -419,7 +478,7 @@ function eskiVeriyiAktar() {
   // Eski ayarlar
   const a = D.ayarlar;
   const g = Math.floor(+eskiOku("butceDonemGun_v1"));
-  if (g >= 1 && g <= 31) a.donemGunu = g;
+  if (g >= 1 && g <= 31) a.donemGunu = Math.min(g, DONEM_GUNU_EN_COK);
   if (eskiOku("butceYuvarla_v1") === "yukari") a.yuvarla = "yukari";
   if (eskiOku("butceKrediOdeme_v1") === "otomatik") a.krediOdeme = "oto";
   const mod = eskiOku("butceTema_v1"); if (["sistem", "acik", "koyu"].includes(mod)) a.mod = mod;

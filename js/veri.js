@@ -8,7 +8,8 @@
 // sifir_havaleler  : [{ id, kaynak, hedef, tutar, ucret, ucretKayitId?, tarih, saat, not }]
 // sifir_kategoriler: { gider: [{ id, ad, renk, kalemler: [{ id, ad, gizli?, sabit? }] }], gelir: [{ id, ad, gizli? }] }
 // sifir_hesaplar   : { basliklar: [{ id, ad, tur: nakit|banka|kart }], hesaplar: [{ id, ad, baslikId, baslangic,
-//                       limit?, kesimGunu?, sonOdemeGunu?, asgariOran?, kesimSonraki? }] }
+//                       limit?, kesimGunu?, sonOdemeGunu?, asgariOran?, kesimSonraki?, gizli?, silindi? }] }
+//                       gizli / silindi (1.8, sadece kart): kayıtları kalır, listelerde ve seçimlerde görünmez
 // sifir_esitlemeler: [{ id, hesapId, tarih, miktar, not }]   (bankayla eşitleme düzeltmeleri)
 // sifir_ayarlar    : { donemGunu, butceler: { grupId: tutar } }
 // =====================================================
@@ -30,11 +31,12 @@ const ANAHTAR = {
 const BIRIMLER = [["TL", "TL"], ["EUR", "Euro"], ["USD", "Dolar"], ["ALTIN22", "Gram altın (22 ayar)"], ["ALTIN24", "Gram altın (24 ayar)"]];
 const birimAdi = b => (BIRIMLER.find(x => x[0] === b) || [b, b])[1];
 // Tutarı biriminde yazar: 100 € · 3 gr · 1.000 ₺
-function birimli(birim, n) {
-  if (birim === "TL") return tl(n);
-  if (birim === "EUR") return sayi(n) + " €";
-  if (birim === "USD") return sayi(n) + " $";
-  return sayi(n) + " gr";
+function birimli(birim, n, acik) {
+  const sayi_ = acik ? x => _tlBicim.format(y2(x)) : sayi;
+  if (birim === "TL") return acik ? tlAcik(n) : tl(n);
+  if (birim === "EUR") return sayi_(n) + " €";
+  if (birim === "USD") return sayi_(n) + " $";
+  return sayi_(n) + " gr";
 }
 // Güncel kurla TL karşılığı (kur yoksa null)
 function tlKarsilik(birim, n) {
@@ -67,24 +69,85 @@ const RENK_GRI = "#6B7280";
 
 const D = {}; // bellekteki veri
 
-function veriYukle() {
-  D.kayitlar = oku(ANAHTAR.kayitlar, []);
-  D.havaleler = oku(ANAHTAR.havaleler, []);
-  D.esitlemeler = oku(ANAHTAR.esitlemeler, []);
-  D.borclar = oku(ANAHTAR.borclar, []);
-  D.birikimler = oku(ANAHTAR.birikimler, []);
-  D.tekrarlar = oku(ANAHTAR.tekrarlar, []);
-  D.kurlar = oku(ANAHTAR.kurlar, null);
-  D.ayarlar = Object.assign({ donemGunu: 1, butceler: {}, yuvarla: "asagi", krediOdeme: "hatirlat", mod: "koyu", renk: "basit", grafik: "pasta" }, oku(ANAHTAR.ayarlar, {}));
-  D.kategoriler = oku(ANAHTAR.kategoriler, null) || hazirKategoriler();
-  hazirlariTamamla();
-  D.etiketler = oku(ANAHTAR.etiketler, []);
-  D.hesaplar = oku(ANAHTAR.hesaplar, null) || {
+// ---------- Okuma ----------
+// Okunamayan veri (1.8): telefondaki metin bozuksa boş sayılmaz; ham hali BOZUK'ta durur, açılışta ayrı ekran çıkar
+// (yedek.js bozukEkrani) ve kullanıcı seçene kadar hiçbir şey yazılmaz.
+const BOZUK = {};
+const nesneMi = x => !!x && typeof x === "object" && !Array.isArray(x);
+const listeMi = (x, alt) => Array.isArray(x) && x.every(e => nesneMi(e) && (!alt || Array.isArray(e[alt])));
+const VERI_UYGUN = {
+  borclar: v => listeMi(v, "odemeler"), birikimler: v => listeMi(v, "hareketler"), kurlar: nesneMi, ayarlar: nesneMi,
+  kategoriler: v => nesneMi(v) && listeMi(v.gider, "kalemler") && listeMi(v.gelir),
+  hesaplar: v => nesneMi(v) && listeMi(v.basliklar) && listeMi(v.hesaplar)
+};
+function varsayilanVeri(ad) {
+  if (ad === "kurlar") return null;
+  if (ad === "ayarlar") return { donemGunu: 1, butceler: {}, yuvarla: "asagi", krediOdeme: "hatirlat", mod: "koyu", renk: "basit", grafik: "pasta" };
+  if (ad === "kategoriler") return hazirKategoriler();
+  if (ad === "hesaplar") return {
     basliklar: [{ id: "nakit", ad: "Nakit", tur: "nakit" }, { id: "banka", ad: "Banka hesapları", tur: "banka" }, { id: "kart", ad: "Kredi kartları", tur: "kart" }],
     hesaplar: [{ id: "cuzdan", ad: "Cüzdan", baslikId: "nakit", baslangic: 0 }]
   };
+  return [];
 }
-function kaydet(...adlar) { adlar.forEach(a => yaz(ANAHTAR[a], D[a])); }
+function veriOku(ad) {
+  const ham = localStorage.getItem(ANAHTAR[ad]);
+  if (ham == null) return varsayilanVeri(ad);
+  let v;
+  try { v = JSON.parse(ham); } catch (e) { v = undefined; }
+  if (v === null) return varsayilanVeri(ad);
+  if (!(VERI_UYGUN[ad] || listeMi)(v)) {
+    if (ad !== "kurlar") BOZUK[ad] = ham; // kur internetten yeniden gelir
+    return varsayilanVeri(ad);
+  }
+  return ad === "ayarlar" ? Object.assign(varsayilanVeri(ad), v) : v;
+}
+const veriBozuk = () => Object.keys(BOZUK).length > 0;
+
+function veriYukle() {
+  Object.keys(BOZUK).forEach(a => delete BOZUK[a]);
+  Object.keys(ANAHTAR).forEach(a => { D[a] = veriOku(a); });
+  if (hazirlariTamamla() && !veriBozuk()) yaz(ANAHTAR.kategoriler, D.kategoriler);
+}
+
+// ---------- Kaydetme ----------
+// Ya hepsi yazılır ya hiçbiri (1.8). Yazılamazsa telefondaki ve bellekteki veri son kaydedilmiş haline döner, haber verilir
+// ve KayitHatasi fırlatılır: çağıran işlem yarıda kalır, açık panel yazılanlarla birlikte açık kalır.
+class KayitHatasi extends Error {}
+function kaydet(...adlar) {
+  if (veriBozuk()) throw new KayitHatasi("Okunamayan veri var");
+  const eski = [];
+  try {
+    adlar.forEach(a => { const k = ANAHTAR[a], v = JSON.stringify(D[a]); eski.push([k, localStorage.getItem(k)]); localStorage.setItem(k, v); });
+  } catch (e) {
+    eski.reverse().forEach(([k, v]) => { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); });
+    Object.keys(ANAHTAR).forEach(a => { D[a] = sonHaline(D[a], veriOku(a)); });
+    hazirlariTamamla();
+    sor("Kaydedilemedi", "Bu uygulamaya ayrılan yer dolmuş olabilir. Son yaptığın kaydedilmedi, önceki kayıtların duruyor. Yedek aldıktan sonra eski kayıtlardan silip yer açabilirsin.", [
+      { yazi: "Tamam" }, { yazi: "Yedek al", tur: "ikincil", is: () => TIK["yedek-al"]() }
+    ]);
+    throw new KayitHatasi("Yazılamadı");
+  }
+}
+// Bellekteki nesneyi kaydedilmiş haline çevirir. Aynı kimlikli nesneler yerinde değişir: açık paneller onları tutuyor.
+function sonHaline(canli, kayitli) {
+  if (Array.isArray(canli) && Array.isArray(kayitli)) {
+    const eski = new Map(canli.filter(x => x && x.id).map(x => [x.id, x]));
+    const yeni = kayitli.map(x => x && x.id && eski.has(x.id) ? sonHaline(eski.get(x.id), x) : x);
+    canli.length = 0; yeni.forEach(x => canli.push(x));
+    return canli;
+  }
+  if (nesneMi(canli) && nesneMi(kayitli)) {
+    Object.keys(canli).forEach(a => { if (!(a in kayitli)) delete canli[a]; });
+    Object.keys(kayitli).forEach(a => { canli[a] = sonHaline(canli[a], kayitli[a]); });
+    return canli;
+  }
+  return kayitli;
+}
+// Kendiliğinden çalışan işler (açılış, arka plandan dönüş) yazılamazsa uygulama yine çizilir
+function yazilamazsaGec(is) { try { is(); } catch (e) { if (!(e instanceof KayitHatasi)) throw e; } }
+window.addEventListener("error", e => { if (e.error instanceof KayitHatasi) e.preventDefault(); });
+window.addEventListener("unhandledrejection", e => { if (e.reason instanceof KayitHatasi) e.preventDefault(); });
 
 function hazirKategoriler() {
   return {
@@ -99,10 +162,10 @@ function hazirlariTamamla() {
   [[KALEM_HAVALE_UCRETI, "Havale ücreti"], [KALEM_BASKASINA, "Başkasına havale"]].forEach(([id, ad]) => {
     if (!diger.kalemler.some(k => k.id === id)) diger.kalemler.push({ id, ad, sabit: true });
   });
-  renkleriTamamla();
+  return renkleriTamamla();
 }
 // Rengi olmayan (ya da rengi başka grupla çakışan) gruplara boştaki renk verilir. 1.2'den gelen veride
-// ilk 8 grup eski sıradaki rengini alır, böylece Özet'teki renkler değişmez.
+// ilk 8 grup eski sıradaki rengini alır, böylece Özet'teki renkler değişmez. Değişiklik olduysa true döner.
 function renkleriTamamla() {
   const l = D.kategoriler.gider;
   let degisti = false;
@@ -121,7 +184,7 @@ function renkleriTamamla() {
     if (g.renk !== yeni) { g.renk = yeni; degisti = true; }
     if (bos) kullanilan.add(bos);
   });
-  if (degisti && typeof kaydet === "function" && D.kategoriler) yaz(ANAHTAR.kategoriler, D.kategoriler);
+  return degisti;
 }
 // Boştaki ilk renk (haric: bu grubun rengi boş sayılır)
 function bosRenk(haricGrupId) {
@@ -185,6 +248,11 @@ function kalemKullanim() {
 
 // ---------- Hesaplar ----------
 const tumHesaplar = () => D.hesaplar.hesaplar;
+// Listelerde ve seçimlerde görünen hesaplar (gizlenen ve silinen kartlar hariç; seçili olan yine görünür)
+const gorunurHesaplar = seciliId => tumHesaplar().filter(h => !(h.gizli || h.silindi) || h.id === seciliId);
+const kartToplamBorcu = h => y2(-((h.baslangic || 0) + hareketler(h.id).reduce((t, m) => t + m.miktar, 0)));
+// "Gizli kartlar" listesi: gizlenenler + sonradan borcu sıfırdan farklı olan silinmiş kartlar
+const gizliKartlar = () => tumHesaplar().filter(h => h.gizli || (h.silindi && Math.abs(kartToplamBorcu(h)) > 0.004));
 const hesapBul = id => D.hesaplar.hesaplar.find(h => h.id === id);
 const baslikBul = id => D.hesaplar.basliklar.find(b => b.id === id);
 const hesapTuru = h => (baslikBul(h.baslikId) || {}).tur || "diger";
@@ -339,10 +407,12 @@ function buAyOdenecek() {
 
 // =====================================================
 // DÖNEM (Özet ve Takvim)
-// donemGunu = ayın başlangıç günü (1 = takvim ayı). Gün kısa ayda yoksa ayın son günü.
+// donemGunu = ayın başlangıç günü, 1–28 (1 = takvim ayı). 29–31 her ayda olmadığı için seçilemez (1.7);
+// eskiden seçilmişse ya da yedekten gelirse 28 olur.
 // Dönem adı başlangıç ayıdır: "Ekim 2026" = 22 Eki – 21 Kas.
 // =====================================================
-const donemGunu = () => D.ayarlar.donemGunu || 1;
+const DONEM_GUNU_EN_COK = 28;
+const donemGunu = () => Math.min(D.ayarlar.donemGunu || 1, DONEM_GUNU_EN_COK);
 const donemBaslangici = ay => ayaGunKoy(ay, donemGunu());
 const donemBitisi = ay => gunEkle(donemBaslangici(ayKaydir(ay, 1)), -1);
 function donemAyi(tarih) {

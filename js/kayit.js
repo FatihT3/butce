@@ -22,7 +22,7 @@ const TAKSITLER = [1, 2, 3, 4, 5, 6, 9, 12];
 function kayitAc(secenek) {
   secenek = secenek || {};
   const sonHesap = oku("sifir_sonHesap", null);
-  const varsayilanHesap = secenek.hesapId || (hesapBul(sonHesap) ? sonHesap : (tumHesaplar()[0] || {}).id);
+  const varsayilanHesap = secenek.hesapId || (gorunurHesaplar().some(h => h.id === sonHesap) ? sonHesap : (gorunurHesaplar()[0] || {}).id);
   const sonGrup = oku("sifir_sonGrup", "mutfak");
   F = {
     tip: secenek.tip || "gider", yeni: true,
@@ -39,8 +39,8 @@ function kayitAc(secenek) {
 }
 function havaleVarsayilan() {
   if (!F.kaynak || F.kaynak === F.hedef) {
-    const adaylar = tumHesaplar().filter(h => h.id !== F.hedef && !kartMi(h));
-    F.kaynak = (adaylar.find(h => h.id === F.hesapId) || adaylar[0] || tumHesaplar().find(h => h.id !== F.hedef) || {}).id || null;
+    const adaylar = gorunurHesaplar().filter(h => h.id !== F.hedef && !kartMi(h));
+    F.kaynak = (adaylar.find(h => h.id === F.hesapId) || adaylar[0] || gorunurHesaplar().find(h => h.id !== F.hedef) || {}).id || null;
   }
   if (!F.hedef) F.hedef = "baskasina";
 }
@@ -150,10 +150,11 @@ function kayitPaneli() {
   g += alanKutu("Not", "f-not", F.not, 'placeholder="İsteğe bağlı" autocomplete="off"');
   if (F.tip === "gider" || F.tip === "gelir") g += etiketAlani();
   if (F.hata) g += '<div class="hata-yazi" role="alert">' + esc(F.hata) + "</div>";
-  if (F.uyari) g += '<div class="hata-yazi uyari-renk" role="alert">' + esc(F.uyari) + "</div>";
+  if (F.uyari) g += '<div class="hata-yazi uyari-renk" role="alert" data-uyari>' + esc(F.uyari) + "</div>";
 
   // Ayak: Sil + Kaydet
   let ayak = "";
+  if (duzenleme && F.silOnay) { const n = silinceIadeNotu(); if (n) g += '<div class="hata-yazi uyari-renk" role="alert">' + esc(n) + "</div>"; }
   if (duzenleme) ayak += '<button type="button" class="dugme tehlike' + (F.silOnay ? " onay" : "") + '" style="flex:0 0 auto;width:auto;padding:0 18px" data-is="kayit-sil">' + (F.silOnay ? "Silmek için tekrar dokun" : "Sil") + "</button>";
   const alt = kaydetAltYazi();
   ayak += '<button type="button" class="dugme" data-is="kayit-kaydet"><span>' + (F.uyari && !F.onaylandi ? "Yine de kaydet" : "Kaydet") + "</span>" + (alt ? "<small>" + esc(alt) + "</small>" : "") + "</button>";
@@ -168,7 +169,7 @@ function kayitPaneli() {
 }
 
 function hesapCipleri(seciliId, eylem, haric, sadeceKartDisi) {
-  return tumHesaplar().filter(h => h.id !== haric && !(sadeceKartDisi && kartMi(h)))
+  return gorunurHesaplar(seciliId).filter(h => h.id !== haric && !(sadeceKartDisi && kartMi(h)))
     .map(h => cip(esc(h.ad), h.id === seciliId, 'data-is="' + eylem + '" data-id="' + h.id + '"')).join("");
 }
 
@@ -242,17 +243,22 @@ function havaleAlanlari() {
 }
 function kaydetAltYazi() {
   if (F.tip !== "havale") {
-    if (F.tip === "gider" && F.taksit > 1) { const t = tutarOku(F.tutar); if (t > 0) return F.taksit + " × " + tl(y2(t / F.taksit)); }
+    if (F.tip === "gider" && F.taksit > 1) { const t = tutarOku(F.tutar); if (t > 0) return F.taksit + " × " + tlAcik(y2(t / F.taksit)); }
     return "";
   }
-  if (F.kaynak === "baskasindan") { const bol = iadeBolunur(), t = tutarOku(F.tutar); return bol && t > 0 ? bol.length + " × " + tl(y2(t / bol.length)) : ""; }
+  if (F.kaynak === "baskasindan") { const bol = iadeBolunur(), t = tutarOku(F.tutar); return bol && t > 0 ? bol.length + " × " + tlAcik(y2(t / bol.length)) : ""; }
   const t = tutarOku(F.tutar), u = F.ucretVar ? tutarOku(F.ucret) : 0;
   if (!(t > 0) || !u) return "";
-  return ayrilma(hesapAdi(F.kaynak)) + " " + tl(t + u) + " düşecek";
+  return ayrilma(hesapAdi(F.kaynak)) + " " + tlAcik(t + u) + " düşecek";
 }
 
 // ---------- Etkileşimler ----------
-function formDegisti() { F.hata = ""; if (!F.onaylandi) F.uyari = ""; F.silOnay = false; panelTazele(); }
+// Onay sadece sorulduğu haliyle geçerli (1.8): tutar, hesap ya da tarih değişirse uyarı yeniden sorulur
+const onayAnahtari = () => [F.tip, F.hesapId, F.kaynak, F.hedef, F.tarih, tutarOku(F.tutar), F.ucretVar ? tutarOku(F.ucret) : 0].join("|");
+const onayli = () => F.onaylandi === onayAnahtari();
+function uyar(metin) { F.uyari = metin; F.onaylandi = onayAnahtari(); panelTazele(); }
+function onayTazele() { if (F.onaylandi && !onayli()) { F.onaylandi = false; F.uyari = ""; } }
+function formDegisti() { F.hata = ""; onayTazele(); if (!F.onaylandi) F.uyari = ""; F.silOnay = false; panelTazele(); }
 TIK["kayit-tip"] = el => {
   F.tip = el.dataset.tip; F.kalemId = null; F.yeniKalem = null;
   if (F.tip === "havale") havaleVarsayilan();
@@ -312,7 +318,7 @@ function secimPaneli(secim) {
     }
     // Taksitli harcamanın hesabı sadece başka bir kredi kartı olabilir
     const taksitli = !F.yeni && F.kayitId && (D.kayitlar.find(x => x.id === F.kayitId) || {}).taksitGrup;
-    if (secim === "hesap") return { baslik: "Hesap", altBaslik: taksitli ? "Taksitli harcama · bütün taksitler taşınır" : "", govde: '<div class="kutu" role="radiogroup">' + tumHesaplar().filter(h => !taksitli || kartMi(h)).map(h => {
+    if (secim === "hesap") return { baslik: "Hesap", altBaslik: taksitli ? "Taksitli harcama · bütün taksitler taşınır" : "", govde: '<div class="kutu" role="radiogroup">' + gorunurHesaplar(F.hesapId).filter(h => !taksitli || kartMi(h)).map(h => {
       let alt;
       if (kartMi(h)) { const d = kartDurumu(h); alt = "Kredi kartı" + (d.kullanilabilir !== null ? " · kullanılabilir " + tl(d.kullanilabilir) : ""); }
       else alt = "Bakiye " + tlIsaretli(bakiye(h)).replace("+", "");
@@ -321,7 +327,7 @@ function secimPaneli(secim) {
     if (secim === "taksit") {
       const t = tutarOku(F.tutar);
       return { baslik: "Taksit", altBaslik: "Sadece kredi kartında", govde: '<div class="kutu" role="radiogroup">' + TAKSITLER.map(n =>
-        secimSatiri(n === 1 ? "Tek çekim" : n + " taksit", n > 1 && t > 0 ? n + " × " + tl(Math.floor(t / n * 100) / 100) : "", F.taksit === n, 'data-is="sec-taksit" data-n="' + n + '"')).join("") + "</div>" };
+        secimSatiri(n === 1 ? "Tek çekim" : n + " taksit", n > 1 && t > 0 ? n + " × " + tlAcik(Math.floor(t / n * 100) / 100) : "", F.taksit === n, 'data-is="sec-taksit" data-n="' + n + '"')).join("") + "</div>" };
     }
     // Etiket
     const l = acikEtiketler(F.etiketId);
@@ -361,6 +367,7 @@ function girdiKur() {
     const a = e.target.dataset.alan;
     if (!a || !F) return;
     F[a] = e.target.value;
+    if (F.uyari) { onayTazele(); if (!F.uyari) { const u = document.querySelector(".panel [data-uyari]"); if (u) u.remove(); } }
     // Tutar ve ücret değişince Kaydet altındaki yazıyı tazele (odak kaybolmasın diye sadece o yazı)
     if (a === "tutar" || a === "ucret") {
       const b = document.querySelector('[data-is="kayit-kaydet"]');
@@ -388,10 +395,20 @@ TIK["kayit-kaydet"] = () => {
     if (kartDurumu(h).kullanilan - eskiPay + ek > h.limit + 0.001) return hataGoster("Limitiniz bu tutarı karşılamıyor, lütfen kontrol edin.");
   }
   // Normal hesap eksiye düşüyor mu? (uyarır, ikinci dokunuşta kaydeder)
-  if (F.tip === "gider" && !kartMi(h) && !F.onaylandi) {
+  if (F.tip === "gider" && !kartMi(h) && !onayli()) {
     const eskiPay = eski && eski.hesapId === h.id ? (eski.tip === "gider" ? eski.tutar : -eski.tutar) : 0;
-    if (F.tarih <= bugun() && bakiye(h) + eskiPay - tutar < 0) { F.uyari = h.ad + " eksiye düşecek."; F.onaylandi = true; return panelTazele(); }
+    if (F.tarih <= bugun() && bakiye(h) + eskiPay - tutar < 0) return uyar(h.ad + " eksiye düşecek.");
   }
+  // Tutar düşünce iade harcamayı geçmesin (1.7)
+  const iadeFazla = eski && F.tip === "gider" ? iadeFazlasi(eski, tutar) : null;
+  if (iadeFazla && !F.iadeOnay) {
+    if (!iadeFazla.tek) return hataGoster("Bu harcamaya " + tlAcik(iadeFazla.iade) + " iade ve geri ödeme girilmiş, yeni tutar ise " + tlAcik(iadeFazla.toplam) + ". Önce onları azalt.");
+    return sor("İade harcamadan fazla kalıyor", "Bu harcamaya " + tlAcik(iadeFazla.iade) + " iade girilmiş, yeni toplam ise " + tlAcik(iadeFazla.toplam) + ".", [
+      { yazi: "İadeyi " + tlAcik(iadeFazla.toplam) + " yap", is: () => { F.iadeOnay = true; TIK["kayit-kaydet"](); } },
+      { yazi: "Vazgeç", tur: "ikincil" }
+    ]);
+  }
+  F.iadeOnay = false;
   const b = kalemBul(F.kalemId);
   const ortak = { tip: F.tip, kalemId: F.kalemId, kalemAd: b ? b.kalem.ad : "", grupId: F.tip === "gider" ? F.grupId : "gelir", grupAd: F.tip === "gider" ? grupAdi({ grupId: F.grupId }) : "Gelir", hesapId: F.hesapId, saat: F.saat, not: F.not.trim() };
   const etiketId = F.etiketId && etiketBul(F.etiketId) ? F.etiketId : null;
@@ -403,6 +420,7 @@ TIK["kayit-kaydet"] = () => {
       D.kayitlar.forEach(k => { if (k.taksitGrup === eski.taksitGrup) { Object.assign(k, { kalemId: ortak.kalemId, kalemAd: ortak.kalemAd, grupId: ortak.grupId, grupAd: ortak.grupAd, not: ortak.not, hesapId: ortak.hesapId }); etiketYaz(k); } });
       Object.assign(eski, { tutar, tarih: F.tarih, saat: F.saat });
     } else { Object.assign(eski, ortak, { tutar, tarih: F.tarih }); etiketYaz(eski); }
+    if (iadeFazla) iadeyiEsitle(iadeFazla);
   } else if (F.tip === "gider" && F.taksit > 1) {
     const grup = uid(), n = F.taksit, parca = Math.floor(tutar / n * 100) / 100;
     for (let i = 0; i < n; i++) {
@@ -418,6 +436,20 @@ TIK["kayit-kaydet"] = () => {
   kaydet("kayitlar");
   kaydedildi();
 };
+
+// Harcamanın (taksitliyse o taksidin) tutarı değişince iade toplamı harcamayı geçiyor mu? tek: hepsi tek bir mağaza iadesi
+function iadeFazlasi(k, yeniTutar) {
+  const iade = iadeToplami(k.id), toplam = y2(harcamaToplami(k) - k.tutar + yeniTutar);
+  if (iade <= toplam + 0.004) return null;
+  const idler = new Set(harcamaParcalari(k).map(x => x.id));
+  const l = D.kayitlar.filter(x => x.tip === "iade" && idler.has(x.iadeKayitId));
+  return { iade, toplam, l, tek: l.every(x => x.magaza) && new Set(l.map(x => x.iadeGrup || x.id)).size === 1 };
+}
+// İade harcamanın yeni tutarına iner: bölünmüşse her pay kendi taksidi kadar, değilse toplam kadar olur
+function iadeyiEsitle(f) {
+  if (f.l.length === 1) { f.l[0].tutar = f.toplam; return; }
+  f.l.forEach(x => { const h = iadeHarcamasi(x); if (h) x.tutar = h.tutar; });
+}
 
 function hataGoster(m) { F.hata = m; panelTazele(); const h = document.querySelector(".panel .hata-yazi"); if (h) h.scrollIntoView({ block: "nearest" }); }
 function kaydedildi() {
@@ -445,11 +477,11 @@ function havaleKaydet(tutar) {
   const cikis = tutar + ucret;
   // Karttan para çıkışı (nakit avans) limiti aşamaz
   if (kartMi(kaynak) && kaynak.limit > 0 && kartDurumu(kaynak).kullanilan - eskiCikis + cikis > kaynak.limit + 0.001) return hataGoster("Limitiniz bu tutarı karşılamıyor, lütfen kontrol edin.");
-  if (!F.onaylandi) {
-    if (!kartMi(kaynak) && F.tarih <= bugun() && bakiye(kaynak) + eskiCikis - cikis < 0) { F.uyari = kaynak.ad + " eksiye düşecek."; F.onaylandi = true; return panelTazele(); }
+  if (!onayli()) {
+    if (!kartMi(kaynak) && F.tarih <= bugun() && bakiye(kaynak) + eskiCikis - cikis < 0) return uyar(kaynak.ad + " eksiye düşecek.");
     if (kartMi(hedef)) {
       const eskiGiris = eskiHavale && eskiHavale.hedef === hedef.id ? eskiHavale.tutar : 0;
-      if (tutar > kartDurumu(hedef).kullanilan + eskiGiris + 0.001) { F.uyari = "Kredi kartına fazladan para atıyorsunuz."; F.onaylandi = true; return panelTazele(); }
+      if (tutar > kartDurumu(hedef).kullanilan + eskiGiris + 0.001) return uyar("Kredi kartına fazladan para atıyorsunuz.");
     }
   }
   const not = F.not.trim();
@@ -502,6 +534,14 @@ function ucretYaz(ana, bagAlan, ucret, hesapId) {
 }
 
 // ---------- Sil (iki dokunuş) ----------
+// Silinecek harcamaya bağlı iade / geri ödeme varsa ikinci dokunuştan önce ne olacağı yazar
+function silinceIadeNotu() {
+  const k = F.kayitId ? D.kayitlar.find(x => x.id === F.kayitId) : null;
+  if (!k || k.tip !== "gider") return "";
+  const idler = new Set(harcamaParcalari(k).map(x => x.id)), t = { iade: 0, geri: 0 };
+  D.kayitlar.forEach(x => { if (x.tip === "iade" && idler.has(x.iadeKayitId)) t[x.magaza ? "iade" : "geri"] += x.tutar; });
+  return [t.iade ? tlAcik(t.iade) + " iadesi de silinecek." : "", t.geri ? tlAcik(t.geri) + " geri ödeme hesapta kalacak." : ""].filter(Boolean).join(" ");
+}
 TIK["kayit-sil"] = () => {
   if (!F.silOnay) { F.silOnay = true; F.hata = ""; return panelTazele(); }
   if (F.havaleId) {
@@ -520,6 +560,12 @@ TIK["kayit-sil"] = () => {
       if (k.taksitGrup) D.kayitlar.forEach(x => { if (x.taksitGrup === k.taksitGrup) silinecek.add(x.id); });
       if (k.ucretKayitId) silinecek.add(k.ucretKayitId);
       iadeGrubu(k).forEach(x => silinecek.add(x.id));
+      // Harcama silinince mağaza iadesi de silinir (1.7: önceden kartta kalıp borcu düşük gösteriyordu). Arkadaştan gelen
+      // geri ödeme gerçekten hesaba girdiği için kalır, sadece harcamayla bağı kalkar.
+      D.kayitlar.forEach(x => {
+        if (x.tip !== "iade" || !x.iadeKayitId || !silinecek.has(x.iadeKayitId)) return;
+        if (x.magaza) silinecek.add(x.id); else x.iadeKayitId = null;
+      });
       D.kayitlar = D.kayitlar.filter(x => !silinecek.has(x.id));
     }
   }
@@ -583,7 +629,7 @@ function iadeKaydet(tutar) {
     bagli = D.kayitlar.find(k => k.id === F.iadeKayitId);
     if (!bagli) return hataGoster(F.magaza ? "İade edilen harcama bulunamadı." : "Geri ödenen harcamayı seç.");
     const kalan = y2(harcamaToplami(bagli) - iadeToplami(bagli.id, duzenlenenIadeler()));
-    if (tutar > kalan + 0.004) return hataGoster((F.magaza ? "İade" : "Geri ödeme") + ", harcamanın kalan tutarından (" + tl(kalan) + ") fazla olamaz.");
+    if (tutar > kalan + 0.004) return hataGoster((F.magaza ? "İade" : "Geri ödeme") + ", harcamanın kalan tutarından (" + tlAcik(kalan) + ") fazla olamaz.");
   }
   // Düzenlenen grup önce kaldırılır, sonra yeniden yazılır
   const eskiler = duzenlenenIadeler();

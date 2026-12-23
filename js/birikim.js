@@ -140,7 +140,7 @@ TIK["by-kaydet"] = () => {
     if (s.birim !== "TL" && !(tlm > 0)) return hata("TL tutarını yaz.");
     h.hesapId = hs.id;
     if (s.birim !== "TL") { h.tlTutar = tlm; h.kur = tutarOku(BY.kur); }
-    if (BY.yon === "yatir" && !BY.onay && bakiye(hs) - tlm < 0) { BY.onay = true; return hata(hs.ad + " eksiye düşecek. Yine de kaydetmek için tekrar dokun."); }
+    if (BY.yon === "yatir" && BY.onay !== hs.id + "|" + tlm && bakiye(hs) - tlm < 0) { BY.onay = hs.id + "|" + tlm; return hata(hs.ad + " eksiye düşecek. Yine de kaydetmek için tekrar dokun."); }
   }
   s.hareketler.push(h);
   kaydet("birikimler");

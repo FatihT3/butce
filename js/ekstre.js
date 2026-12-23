@@ -7,6 +7,10 @@
 // - Ekstredeki indirim satırı (eksi tutar) aynı gün aynı işyerindeki harcamadan düşülür.
 // - Zaten girilmiş olanlar eşleşir ("Kayıtlı"): aynı kart, aynı tutar (indirimli ya da indirimsiz), tarih ±3 gün.
 //   Taksit satırı: aynı kartta aynı taksit sayısı ve taksit tutarı olan taksitli harcama. Ödeme: karta yapılan havale.
+//   Kesin eşleşmeyip benzeri olan taksit (tarihi farklı girilmiş, tek çekim girilmiş) "Benzeri kayıtlı" diye seçilmeden gelir (1.7).
+// - Taksit satırındaki tarih alışverişin ilk günüdür. Tarih bu ekstrenin dönemine düşüyor ve taksit no 1'den büyükse banka
+//   taksidin kendi gününü yazmış demektir; ilk gün geriye doğru hesaplanır (ilkTarih).
+// - Taksitli harcamanın indirimi sadece o ekstredeki taksitten düşer, öbür taksitler tam tutarla yazılır (1.7).
 // - Yeni satırın kalemi: işyeri hafızası (D.ayarlar.isyerleri: anahtar → kalemId) > bilinen adlardan tahmin > sorulur.
 //   Bir işyerine kalem seçilince o işyerinin bütün satırlarına uygulanır; eklerken hafızaya yazılır.
 // - Yeni taksitli harcama bütün taksitleriyle eklenir (ilk taksit alışveriş tarihinde).
@@ -122,6 +126,13 @@ function isyeriAdi(aciklama) {
   return aciklama.replace(/\bTRTR\b/g, "").replace(/\s+/g, " ").trim().replace(/I/g, "i").toLocaleLowerCase("tr-TR")
     .replace(/(^|[\s\-/*.])(\S)/g, (m, a, b) => a + b.toLocaleUpperCase("tr-TR"));
 }
+// Taksitli alışverişin ilk günü (başlıktaki açıklamaya bak). Kesim hafta sonu yüzünden kayabildiği için 3 gün pay bırakılır.
+function taksitIlkTarihi(r, kesim) {
+  if (!kesim || r.taksitNo < 2) return r.tarih;
+  const donemBasi = ayaGunKoy(ayKaydir(kesim.slice(0, 7), -1), +kesim.slice(8, 10));
+  if (gunFarki(donemBasi, r.tarih) <= 3) return r.tarih;
+  return ayaGunKoy(ayKaydir(r.tarih.slice(0, 7), -(r.taksitNo - 1)), +r.tarih.slice(8, 10));
+}
 function ekstreCoz(satirlar) {
   const s = { kesim: null, donemBorcu: null, onceki: 0, satirlar: [], okunamayan: [] };
   let sanal = false, no = 0;
@@ -150,6 +161,7 @@ function ekstreCoz(satirlar) {
       tutar, indirim: 0, tur, sanal, taksitNo: m[6] ? +m[6] : 0, taksitSayisi: m[7] ? +m[7] : 0
     });
   });
+  s.satirlar.forEach(r => { if (r.tur === "taksit") r.ilkTarih = taksitIlkTarihi(r, s.kesim); });
   // Toplam kontrolü
   s.okunanToplam = y2(s.satirlar.reduce((t, r) => t + r.tutar, 0));
   s.tuttu = s.donemBorcu !== null && Math.abs(y2(s.onceki + s.okunanToplam) - s.donemBorcu) < 0.02;
@@ -214,10 +226,26 @@ function ekstreEsle(cozum, hesapId) {
   [true, false].forEach(sadeceAyni => l.forEach(r => {
     if (r.durum === "yeni" && (r.tur === "harcama" || r.tur === "ucret")) bagla(r, harcamaAdayi(r, sadeceAyni));
   }));
+  // Taksitler: 1. tur aynı işyeri, 2. tur elle girilmiş, 3. tur 1.6.1'e kadar indirimi bütün taksitlerden düşülerek eklenmiş olanlar.
+  // Kuruş farkı: uygulama bölümün artığını son taksite yazar (12 taksitte 11 kuruşa kadar), banka başka taksite yazabilir.
+  const taksitAdaylari = r => D.kayitlar.filter(k => k.tip === "gider" && k.hesapId === hesapId && k.taksitGrup && !kullanilan.has(k.id) &&
+    k.taksitSayisi === r.taksitSayisi && k.taksitNo === r.taksitNo && ilk[k.taksitGrup]);
+  const taksitTutari = (k, r) => [r.tutar, r.tutar - r.indirim].some(t => Math.abs(k.tutar - t) <= 0.01 * r.taksitSayisi + 0.04);
+  [(k, r) => taksitTutari(k, r) && ayniIsyeri(k, r), taksitTutari, (k, r) => ayniIsyeri(k, r) && /indirim/.test(k.not || "") && k.tutar < r.tutar].forEach(uyar => l.forEach(r => {
+    if (r.tur === "taksit" && r.durum === "yeni") bagla(r, taksitAdaylari(r).find(k => yakin(ilk[k.taksitGrup], r.ilkTarih) && uyar(k, r)));
+  }));
+  // Benzeri: aynı taksit sayısı ve tutarı, ilk günü 45 güne kadar farklı; ya da toplamı tek çekim, ya da bu taksit tek harcama olarak girilmiş
+  const benzeri = r => {
+    const t = taksitAdaylari(r).find(k => taksitTutari(k, r) && Math.abs(gunFarki(ilk[k.taksitGrup], r.ilkTarih)) <= 45);
+    if (t) { kullanilan.add(t.id); return kisaTarih(ilk[t.taksitGrup]) + ", " + t.taksitSayisi + " taksit"; }
+    const gun = ayaGunKoy(ayKaydir(r.ilkTarih.slice(0, 7), r.taksitNo - 1), +r.ilkTarih.slice(8, 10)), top = r.tutar * r.taksitSayisi;
+    const e = D.kayitlar.find(k => k.tip === "gider" && k.hesapId === hesapId && !k.taksitGrup && !kullanilan.has(k.id) &&
+      (Math.abs(k.tutar - top) <= 0.01 * r.taksitSayisi + r.indirim + 0.04 && Math.abs(gunFarki(k.tarih, r.ilkTarih)) <= 10 || taksitTutari(k, r) && (yakin(k.tarih, gun) || yakin(k.tarih, r.tarih))));
+    if (e) kullanilan.add(e.id);
+    return e ? kisaTarih(e.tarih) + ", tek çekim" : "";
+  };
   l.forEach(r => {
-    const net = y2(r.tutar - r.indirim);
-    if (r.tur === "taksit") bagla(r, D.kayitlar.find(k => k.tip === "gider" && k.hesapId === hesapId && k.taksitGrup && !kullanilan.has(k.id) && k.taksitSayisi === r.taksitSayisi &&
-      k.taksitNo === r.taksitNo && Math.abs(k.tutar - net) <= 0.05 && ilk[k.taksitGrup] && yakin(ilk[k.taksitGrup], r.tarih)));
+    if (r.tur === "taksit") { if (r.durum === "yeni") r.benzer = benzeri(r); }
     else if (r.tur === "odeme") bagla(r, D.havaleler.find(h => h.hedef === hesapId && !kullanilan.has(h.id) && ayni(h.tutar, -r.tutar) && yakin(h.tarih, r.tarih)));
     else if (r.tur === "indirim") bagla(r, D.kayitlar.find(k => k.tip === "iade" && k.hesapId === hesapId && !kullanilan.has(k.id) && ayni(k.tutar, -r.tutar) && yakin(k.tarih, r.tarih)));
     if (r.durum === "kayitli") return;
@@ -225,7 +253,7 @@ function ekstreEsle(cozum, hesapId) {
     if (r.tur === "indirim") { r.secili = true; return; }
     if (r.tur === "odeme") return;
     Object.assign(r, kalemTahmin(r));
-    r.secili = !!r.kalemId;
+    r.secili = !!r.kalemId && !r.benzer;
   });
   return l;
 }
@@ -254,7 +282,8 @@ function ekstreSatiri(r) {
     alt = k ? esc(k) + (r.kaynak ? ' <span class="soluk">· ' + r.kaynak + "</span>" : "") : '<span style="color:var(--uyari)">Kalem seç</span>';
   }
   const ek = [];
-  if (r.taksitSayisi) ek.push("Taksit " + r.taksitNo + "/" + r.taksitSayisi + (r.durum === "yeni" ? " · " + r.taksitSayisi + " taksit eklenir" : ""));
+  if (r.taksitSayisi) ek.push("Taksit " + r.taksitNo + "/" + r.taksitSayisi + (r.durum === "yeni" ? (r.benzer && !r.secili ? "" : " · " + r.taksitSayisi + " taksit eklenir") : ""));
+  if (r.durum === "yeni" && r.benzer) ek.push("Benzeri kayıtlı: " + r.benzer);
   if (r.indirim) ek.push(tl(r.indirim) + " indirim düşüldü");
   const pasif = r.durum !== "yeni";
   const secilebilir = !pasif && !kalemsiz(r);
@@ -266,9 +295,9 @@ function ekstreSatiri(r) {
 }
 ALT_SAYFALAR.ekstre = function () {
   const E = UI.ekstre = UI.ekstre || {};
-  const kartlar = tumHesaplar().filter(kartMi);
+  const kartlar = gorunurHesaplar().filter(kartMi);
   if (!kartlar.length) return { baslik: "Ekstre içe aktar", govde: '<div class="yigin"><div class="kutu bos-durum">Önce Hesaplar’dan bir kredi kartı ekle.</div></div>' };
-  if (!hesapBul(E.hesapId) || !kartMi(hesapBul(E.hesapId))) E.hesapId = kartlar[0].id;
+  if (!kartlar.some(h => h.id === E.hesapId)) E.hesapId = kartlar[0].id;
   let html = '<div class="yigin">';
   const kartSecimi = '<div class="bolum"><div class="bolum-baslik"><span>Hangi kartın ekstresi?</span></div><div class="kutu" role="radiogroup">' + kartlar.map(h =>
     '<button type="button" class="satir" role="radio" aria-checked="' + (h.id === E.hesapId) + '" data-is="ekstre-kart" data-id="' + h.id + '">' + radyo(h.id === E.hesapId) +
@@ -294,7 +323,7 @@ ALT_SAYFALAR.ekstre = function () {
     (c.okunamayan.length ? '<div class="bilgi-yazi" style="margin-top:8px"><b>Okunamayan satırlar:</b><br>' + c.okunamayan.map(esc).join("<br>") + "</div>" : "") + "</div>";
   // Sorulacak işyerleri (kalemi olmayan yeni satırlar, işyerine göre)
   const sorulacak = {};
-  yeni.filter(r => !r.kalemId && !kalemsiz(r)).forEach(r => { const s = sorulacak[r.anahtar] = sorulacak[r.anahtar] || { r, n: 0, t: 0 }; s.n++; s.t += r.tutar - r.indirim; });
+  yeni.filter(r => !r.kalemId && !kalemsiz(r) && !r.benzer).forEach(r => { const s = sorulacak[r.anahtar] = sorulacak[r.anahtar] || { r, n: 0, t: 0 }; s.n++; s.t += r.tutar - r.indirim; });
   const sk = Object.values(sorulacak);
   if (sk.length) html += '<div class="bolum"><div class="bolum-baslik"><span>Kalemi sorulanlar · bir kez seçince hatırlanır</span></div><div class="kutu">' + sk.map(s =>
     '<button type="button" class="satir" data-is="ekstre-kalem" data-id="' + s.r.id + '"><span class="ana"><b>' + esc(s.r.ad) + "</b><small>" + s.n + " işlem</small></span>" +
@@ -303,7 +332,7 @@ ALT_SAYFALAR.ekstre = function () {
   [[false, "Asıl kart"], [true, "Sanal kart"]].forEach(([sanal, ad]) => {
     const b = l.filter(r => r.sanal === sanal && r.tur !== "odeme");
     if (!b.length) return;
-    const bs = b.filter(r => r.durum === "yeni"), hepsi = bs.length && bs.every(r => r.secili || !(r.kalemId || kalemsiz(r)));
+    const bs = b.filter(r => r.durum === "yeni" && !r.benzer), hepsi = bs.length && bs.every(r => r.secili || !(r.kalemId || kalemsiz(r)));
     html += '<div class="bolum"><div class="bolum-baslik"><span>' + ad + " · " + b.length + " satır</span>" +
       (bs.length ? '<button type="button" style="background:none;border:0;padding:0;color:var(--vurgu);font-size:13px;font-weight:600" data-is="ekstre-hepsi" data-sanal="' + sanal + '">' + (hepsi ? "Hiçbirini seçme" : "Hepsini seç") + "</button>" : "") + '</div><div class="kutu">' + b.map(ekstreSatiri).join("") + "</div></div>";
   });
@@ -318,9 +347,10 @@ ALT_SAYFALAR.ekstre = function () {
         kaynaklar.map(h => cip(esc(h.ad), h.id === E.odemeKaynak, 'data-is="ekstre-odeme-kaynak" data-id="' + h.id + '"')).join("") + "</div></div>" : "") +
       (eksik.length ? '<div class="bilgi-yazi" style="padding:0 4px">Uygulamada olmayan ödemeler seçili gelmez. Ödemeyi uygulamaya girmediysen seçince hesaptan karta havale olarak eklenir.</div>' : "") + "</div>";
   }
+  if (yeni.some(r => r.benzer)) html += '<div class="bilgi-yazi" style="padding:0 4px">“Benzeri kayıtlı” satırlar seçili gelmez: büyük ihtimalle bu alışverişi başka tarihle ya da tek çekim girdin. Ayrı bir alışverişse işaretle, eklenir.</div>';
   html += dosyaDugmesi("Başka ekstre seç");
   const sec = l.filter(r => r.secili && r.durum === "yeni" && (r.kalemId || kalemsiz(r)));
-  const toplam = sec.filter(r => !kalemsiz(r)).reduce((t, r) => t + (r.tur === "taksit" ? (r.tutar - r.indirim) * r.taksitSayisi : r.tutar - r.indirim), 0);
+  const toplam = sec.filter(r => !kalemsiz(r)).reduce((t, r) => t + (r.tur === "taksit" ? r.tutar * r.taksitSayisi : r.tutar) - r.indirim, 0);
   return {
     baslik: "Ekstre içe aktar", govde: html + "</div>",
     sabitAlt: '<button type="button" class="dugme" data-is="ekstre-ekle"' + (sec.length ? "" : " disabled") + "><span>" + (sec.length ? sec.length + " satırı ekle" : "Eklenecek satır seçilmedi") + "</span>" +
@@ -342,7 +372,7 @@ document.addEventListener("change", async e => {
     if (!c.satirlar.length) throw new Error("bos");
     E.cozum = c;
     // Kesim günü tutan kart seçilir
-    if (c.kesim) { const k = tumHesaplar().find(h => kartMi(h) && +h.kesimGunu === +c.kesim.slice(8, 10)); if (k) E.hesapId = k.id; }
+    if (c.kesim) { const k = gorunurHesaplar().find(h => kartMi(h) && +h.kesimGunu === +c.kesim.slice(8, 10)); if (k) E.hesapId = k.id; }
     E.satirlar = ekstreEsle(c, E.hesapId);
   } catch (h) {
     E.cozum = null;
@@ -367,7 +397,7 @@ TIK["ekstre-isaret"] = el => {
 };
 TIK["ekstre-hepsi"] = el => {
   const sanal = el.dataset.sanal === "true";
-  const b = UI.ekstre.satirlar.filter(r => r.sanal === sanal && r.tur !== "odeme" && r.durum === "yeni");
+  const b = UI.ekstre.satirlar.filter(r => r.sanal === sanal && r.tur !== "odeme" && r.durum === "yeni" && !r.benzer);
   const hepsi = b.every(r => r.secili || !(r.kalemId || kalemsiz(r)));
   b.forEach(r => { r.secili = !hepsi && !!(r.kalemId || kalemsiz(r)); });
   ciz();
@@ -390,7 +420,7 @@ TIK["ekstre-kalem"] = el => {
   TIK["ekstre-kalem-sec"] = b => {
     const id = b.dataset.id;
     UI.ekstre.satirlar.forEach(x => {
-      if (x.durum === "yeni" && !kalemsiz(x) && (x === r || x.anahtar === r.anahtar)) { x.kalemId = id; x.kaynak = "seçtin"; x.secili = true; }
+      if (x.durum === "yeni" && !kalemsiz(x) && (x === r || x.anahtar === r.anahtar && !x.benzer)) { x.kalemId = id; x.kaynak = "seçtin"; x.secili = true; }
     });
     panelKapat(); ciz();
   };
@@ -419,13 +449,13 @@ TIK["ekstre-ekle"] = () => {
     if (!b || !b.grup) return;
     const notlar = [r.ad];
     if (r.sanal) notlar.push("Sanal kart");
-    if (r.indirim) notlar.push(tl(r.indirim) + " indirim");
+    if (r.indirim) notlar.push(tlAcik(r.indirim) + " indirim");
     const ortak = { tip: "gider", kalemId, kalemAd: b.kalem.ad, grupId: b.grup.id, grupAd: b.grup.ad, hesapId: kart.id, saat: "", not: notlar.join(" · ") };
     const tutar = y2(r.tutar - r.indirim);
     if (r.tur === "taksit" && r.taksitSayisi > 1) {
-      const grup = uid(), gun = +r.tarih.slice(8, 10);
+      const grup = uid(), gun = +r.ilkTarih.slice(8, 10);
       for (let i = 0; i < r.taksitSayisi; i++) {
-        D.kayitlar.push(Object.assign({ id: uid() }, ortak, { tutar, tarih: ayaGunKoy(ayKaydir(r.tarih.slice(0, 7), i), gun), taksitGrup: grup, taksitNo: i + 1, taksitSayisi: r.taksitSayisi, taksitToplam: y2(tutar * r.taksitSayisi) }));
+        D.kayitlar.push(Object.assign({ id: uid() }, ortak, { tutar: i + 1 === r.taksitNo ? tutar : r.tutar, tarih: ayaGunKoy(ayKaydir(r.ilkTarih.slice(0, 7), i), gun), taksitGrup: grup, taksitNo: i + 1, taksitSayisi: r.taksitSayisi, taksitToplam: y2(r.tutar * r.taksitSayisi - r.indirim) }));
       }
     } else D.kayitlar.push(Object.assign({ id: uid() }, ortak, { tutar, tarih: r.tarih }));
     if (r.tur !== "ucret") hafiza[r.anahtar] = kalemId;

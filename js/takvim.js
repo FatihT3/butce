@@ -22,10 +22,10 @@ EKRANLAR.takvim = function () {
   // Planlı tekrarlar ve kredi taksitleri (günü gelmemiş) kutuda soluk/italik görünür, toplama katılmaz
   const planli = {};
   planliTekrarlar(ar.bas, ar.son).forEach(p => { const g = planli[p.tarih] = planli[p.tarih] || { gelir: 0, gider: 0 }; g[p.kural.tip] += p.kural.tutar; });
-  D.borclar.filter(b => b.tur === "kredi").forEach(b => krediDurumu(b).acik.forEach(t => {
+  D.borclar.filter(b => b.tur === "kredi").forEach(b => { const d = krediDurumu(b); d.acik.forEach(t => {
     if (t < ar.bas || t > ar.son || t <= bg) return;
-    const g = planli[t] = planli[t] || { gelir: 0, gider: 0 }; g.gider += b.taksit;
-  }));
+    const g = planli[t] = planli[t] || { gelir: 0, gider: 0 }; g.gider += d.eksik(t);
+  }); });
   // Kart son ödeme günleri (ödenmemiş ekstre) küçük nokta ile
   const sonOdemeler = new Set();
   tumHesaplar().filter(kartMi).forEach(h => { const s = kartDurumu(h); if (s.ekstre && s.ekstre.kalan > 0) sonOdemeler.add(s.ekstre.sonOdeme); });
@@ -115,7 +115,7 @@ function gunSatirlari(tarih) {
     if (!d.acik.includes(tarih)) return;
     const gecti = tarih <= bugun();
     l.push({ saat: "98", html: '<div class="satir' + (gecti ? "" : " planli") + '" style="opacity:1"><span class="ana"' + (gecti ? "" : ' style="opacity:.6"') + "><b>" + esc(b.ad) + "</b><small" + (gecti ? ' class="uyari-renk"' : "") + ">" +
-      (gecti ? "⚠ Ödenmedi · " : "") + (d.tarihler.indexOf(tarih) + 1) + "/" + b.taksitSayisi + " taksit · " + esc(hesapAdi(b.odemeHesapId)) + '</small></span><span class="tutar">' + tl(b.taksit) + "</span>" +
+      (d.kismi(tarih) ? (gecti ? "⚠ " : "") + "Eksik kaldı · " : gecti ? "⚠ Ödenmedi · " : "") + (d.tarihler.indexOf(tarih) + 1) + "/" + b.taksitSayisi + " taksit · " + esc(hesapAdi(b.odemeHesapId)) + '</small></span><span class="tutar">' + tl(d.eksik(tarih)) + "</span>" +
       '<button type="button" class="kucuk-dugme mavi" data-is="borc-ode" data-id="' + b.id + '" data-t="' + tarih + '">Öde</button></div>' });
   });
   const tk = tekrarGunSatirlari(tarih);
@@ -171,12 +171,12 @@ TIK["gune-kayit"] = el => kayitAc({ tarih: el.dataset.tarih });
 function takvimBantlari() {
   let html = "";
   const odenmemis = [];
-  D.borclar.filter(b => b.tur === "kredi").forEach(b => krediDurumu(b).odenmemis.forEach(t => odenmemis.push({ b, t })));
+  D.borclar.filter(b => b.tur === "kredi").forEach(b => { const d = krediDurumu(b); d.odenmemis.forEach(t => odenmemis.push({ b, t, tutar: d.eksik(t), kismi: d.kismi(t) })); });
   if (odenmemis.length) {
     // İnce şerit (1.5.1, kullanıcı seçimi): tek taksitte "Öde", birden fazlada "Gör" (Borç sekmesi)
     const o = odenmemis[0];
-    const toplam = odenmemis.reduce((a, x) => a + x.b.taksit, 0);
-    const yazi = odenmemis.length === 1 ? "<b>" + esc(o.b.ad) + " taksiti ödenmedi</b> · " + kisaTarih(o.t) + " · " + tl(o.b.taksit)
+    const toplam = odenmemis.reduce((a, x) => a + x.tutar, 0);
+    const yazi = odenmemis.length === 1 ? "<b>" + esc(o.b.ad) + (o.kismi ? " taksiti eksik ödendi" : " taksiti ödenmedi") + "</b> · " + kisaTarih(o.t) + " · " + tl(o.tutar)
       : "<b>" + odenmemis.length + " kredi taksiti ödenmedi</b> · " + tl(toplam);
     html += odenmemis.length === 1
       ? '<button type="button" class="uyari-serit" data-is="borc-ode" data-id="' + o.b.id + '" data-t="' + o.t + '">' + simge("uyari", "#F2A65A", 16) + "<span>" + yazi + "</span><em>Öde</em></button>"

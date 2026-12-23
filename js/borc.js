@@ -31,7 +31,7 @@ function kurSatiri(birimler) {
   const k = D.kurlar;
   const l = [...new Set(birimler)].filter(b => b !== "TL");
   if (!l.length) return "";
-  const metin = k ? l.map(b => (b === "EUR" ? "Euro" : b === "USD" ? "Dolar" : b === "ALTIN22" ? "22 ayar" : "Gram altın") + " " + tl(k[b])).join(" · ") +
+  const metin = k ? l.map(b => (b === "EUR" ? "Euro" : b === "USD" ? "Dolar" : b === "ALTIN22" ? "22 ayar" : "Gram altın") + " " + tlAcik(k[b])).join(" · ") +
     " · " + new Date(k.alindi).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) : "Güncel kur henüz alınamadı";
   return '<div style="display:flex;align-items:center;gap:8px;padding:0 4px"><div class="bilgi-yazi say" style="flex:1">' + esc(metin) + '</div><button type="button" class="kucuk-dugme mavi" data-is="kur-yenile">Yenile</button></div>';
 }
@@ -53,12 +53,16 @@ function krediTarihleri(b) {
 // Kredi durumu: hangi taksitler ödendi, ödenmemiş (günü geçmiş) taksitler, sonraki taksit
 function krediDurumu(b) {
   const tarihler = krediTarihleri(b);
-  const odenenler = new Set(b.odemeler.filter(o => o.taksitTarihi).map(o => o.taksitTarihi));
+  // Taksit, ona yapılan ödemeler taksit tutarını bulunca ödenmiş sayılır (1.8: önceden 1 ₺ ödense de ödenmiş görünüyordu)
+  const odenen = {};
+  b.odemeler.forEach(o => { if (o.taksitTarihi) odenen[o.taksitTarihi] = y2((odenen[o.taksitTarihi] || 0) + o.miktar); });
+  const eksik = t => Math.min(Math.max(0, y2(b.taksit - (odenen[t] || 0))), borcKalan(b));
   const kapali = borcKapali(b);
   const bg = bugun();
-  const acik = tarihler.filter(t => !odenenler.has(t));
+  const acik = tarihler.filter(t => y2(b.taksit - (odenen[t] || 0)) > 0.004);
   return {
-    tarihler, odenenSayi: tarihler.length - acik.length,
+    tarihler, eksik, kismi: t => odenen[t] > 0 && odenen[t] < b.taksit - 0.004, // eksik(t): o taksitten kalan
+    odenenSayi: tarihler.length - acik.length,
     odenmemis: kapali ? [] : acik.filter(t => t <= bg),
     sonraki: kapali ? null : acik[0] || null,
     acik: kapali ? [] : acik
@@ -74,7 +78,7 @@ function otoTaksitleriOde() {
     const d = krediDurumu(b);
     d.acik.forEach(t => {
       if (t > bg || (b.otoSon && t <= b.otoSon) || borcKapali(b)) return;
-      b.odemeler.push({ id: uid(), tarih: t, miktar: Math.min(b.taksit, borcKalan(b)), hesapId: b.odemeHesapId, taksitTarihi: t, oto: true });
+      b.odemeler.push({ id: uid(), tarih: t, miktar: d.eksik(t), hesapId: b.odemeHesapId, taksitTarihi: t, oto: true });
       degisti = true;
     });
     if (b.otoSon !== bg) { b.otoSon = bg; degisti = true; }
@@ -97,7 +101,7 @@ EKRANLAR.borc = function () {
     let alt, sag = "";
     if (b.tur === "kredi") {
       const d = krediDurumu(b);
-      alt = borcKapali(b) ? "✓ Kapatıldı" : d.odenenSayi + "/" + b.taksitSayisi + " taksit ödendi" + (d.sonraki ? " · Sonraki " + kisaTarih(d.sonraki) + " · " + tl(b.taksit) : "");
+      alt = borcKapali(b) ? "✓ Kapatıldı" : d.odenenSayi + "/" + b.taksitSayisi + " taksit ödendi" + (d.sonraki ? " · Sonraki " + kisaTarih(d.sonraki) + " · " + tl(d.eksik(d.sonraki)) : "");
       if (d.odenmemis.length) sag = '<div class="uyari-renk" style="font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px;margin-top:6px">' + simge("uyari", "#F2A65A", 16) + "Ödenmemiş taksit</div>";
     } else {
       alt = borcKapali(b) ? "✓ Kapatıldı" : birimli(b.birim, b.toplam) + "’nin " + birimli(b.birim, borcOdenen(b)) + "’si ödendi";
@@ -131,7 +135,7 @@ ALT_SAYFALAR.borc = function (s) {
       (d.sonraki ? "<div><small>Sonraki</small><b>" + kisaTarih(d.sonraki) + "</b></div>" : "") + "<div><small>Sıklık</small><b>" + siklikYazi(b.plan) + "</b></div></div>";
   }
   html += "</div>";
-  if (d && d.odenmemis.length) html += '<div class="kutu kutu-ic uyari-renk" style="display:flex;gap:10px;align-items:center">' + simge("uyari", "#F2A65A", 20) + "<span>" + d.odenmemis.length + " taksit ödenmedi: " + d.odenmemis.map(kisaTarih).join(", ") + "</span></div>";
+  if (d && d.odenmemis.length) html += '<div class="kutu kutu-ic uyari-renk" style="display:flex;gap:10px;align-items:center">' + simge("uyari", "#F2A65A", 20) + "<span>" + d.odenmemis.length + " taksit ödenmedi: " + d.odenmemis.map(t => kisaTarih(t) + (d.kismi(t) ? " (" + tl(d.eksik(t)) + " eksik)" : "")).join(", ") + "</span></div>";
   // Bilgiler
   const bilgi = [];
   if (b.tur === "kredi") {
@@ -157,7 +161,7 @@ ALT_SAYFALAR.borc = function (s) {
   let alt = "";
   if (!kapali) {
     alt = b.tur === "kredi"
-      ? '<button type="button" class="dugme" data-is="borc-ode" data-id="' + b.id + '"><span>Taksit öde</span><small>' + tl(Math.min(b.taksit, kalan)) + "</small></button>"
+      ? '<button type="button" class="dugme" data-is="borc-ode" data-id="' + b.id + '"><span>Taksit öde</span><small>' + tl(d.eksik(d.sonraki)) + "</small></button>"
       : '<button type="button" class="dugme" data-is="borc-ode" data-id="' + b.id + '">Ödeme yap</button>';
     alt += '<button type="button" class="dugme ikincil" data-is="borc-kapat" data-id="' + b.id + '"><span>Borcu kapat</span><small style="color:var(--soluk)">' + esc(birimli(b.birim, kalan)) + "</small></button>";
   }
@@ -188,7 +192,7 @@ TIK["borc-kapat"] = el => {
   const b = D.borclar.find(x => x.id === el.dataset.id);
   const kalan = borcKalan(b);
   sor("Borç ne olsun?", "", [
-    { yazi: "Borcu kapat (kalan " + birimli(b.birim, kalan) + ")", is: () => { b.odemeler.push({ id: uid(), tarih: bugun(), miktar: kalan, kapama: true }); kaydet("borclar"); ciz(); bildir("Borç kapatıldı"); } },
+    { yazi: "Borcu kapat (kalan " + birimli(b.birim, kalan, true) + ")", is: () => { b.odemeler.push({ id: uid(), tarih: bugun(), miktar: kalan, kapama: true }); kaydet("borclar"); ciz(); bildir("Borç kapatıldı"); } },
     { yazi: "Tamamen sil", tur: "tehlike", is: () => borcTamamenSil(b) },
     { yazi: "Vazgeç", tur: "ikincil" }
   ]);
@@ -206,9 +210,9 @@ let BO = null;
 TIK["borc-ode"] = el => {
   const b = D.borclar.find(x => x.id === el.dataset.id);
   const d = b.tur === "kredi" ? krediDurumu(b) : null;
+  const t = d ? (el.dataset.t && d.acik.includes(el.dataset.t) ? el.dataset.t : d.acik[0]) : null;
   BO = {
-    b, taksitTarihi: d ? (el.dataset.t && d.acik.includes(el.dataset.t) ? el.dataset.t : d.acik[0]) : null,
-    tutar: b.tur === "kredi" ? kutuyaYaz(Math.min(b.taksit, borcKalan(b))) : "",
+    b, taksitTarihi: t, tutar: d ? kutuyaYaz(d.eksik(t)) : "",
     hesapId: b.odemeHesapId || (tumHesaplar().find(h => !kartMi(h)) || {}).id || "yok",
     tarih: bugun(), tl: "", kur: D.kurlar && b.birim !== "TL" ? kutuyaYaz(D.kurlar[b.birim]) : "", hata: ""
   };
@@ -220,6 +224,7 @@ function borcOdemePaneli() {
   if (b.tur === "kredi") {
     const d = krediDurumu(b);
     g += cipSatiri("Hangi taksit", d.acik.slice(0, 12).map(t => cip((d.tarihler.indexOf(t) + 1) + "/" + b.taksitSayisi + " · " + kisaTarih(t), BO.taksitTarihi === t, 'data-is="bo-taksit" data-t="' + t + '"')).join(""));
+    if (d.kismi(BO.taksitTarihi)) g += '<div class="bilgi-yazi">Bu taksidin bir kısmı ödendi, kalan ' + tl(d.eksik(BO.taksitTarihi)) + "</div>";
   }
   g += '<div class="alan"><label for="bo-tutar">Tutar</label><div class="girdi buyuk"><input id="bo-tutar" data-bo="tutar" inputmode="decimal" placeholder="0" value="' + esc(BO.tutar) + '" autocomplete="off"><span class="birim">' + (b.birim === "TL" ? "₺" : b.birim === "EUR" ? "€" : b.birim === "USD" ? "$" : "gr") + "</span></div></div>";
   g += cipSatiri("Hesap", hesapCipleri(BO.hesapId, "bo-hesap") + (b.tur === "kredi" ? "" : cip("Hesaptan değil", BO.hesapId === "yok", 'data-is="bo-hesap" data-id="yok"')));
@@ -243,7 +248,12 @@ function borcOdemePaneli() {
     }))
   };
 }
-TIK["bo-taksit"] = el => { BO.taksitTarihi = el.dataset.t; panelTazele(); };
+TIK["bo-taksit"] = el => {
+  const d = krediDurumu(BO.b);
+  // Tutar elle değiştirilmediyse yeni taksidin kalanı yazılır
+  if (tutarOku(BO.tutar) === d.eksik(BO.taksitTarihi)) BO.tutar = kutuyaYaz(d.eksik(el.dataset.t));
+  BO.taksitTarihi = el.dataset.t; panelTazele();
+};
 TIK["bo-hesap"] = el => { BO.hesapId = el.dataset.id; panelTazele(); };
 TIK["bo-kaydet"] = () => {
   const b = BO.b, miktar = tutarOku(BO.tutar);
@@ -307,7 +317,7 @@ function borcFormu() {
     g += hesapSecici("Paranın girdiği hesap", "girisHesapId", "bf-giris", "Hiçbiri");
     g += '<div class="yan-yana">' + alan("Taksit tutarı", "taksit", 'inputmode="decimal" placeholder="0"', "₺") + alan("Taksit sayısı", "taksitSayisi", 'inputmode="numeric" placeholder="0"') + "</div>";
     const top = tutarOku(BF.taksit) * (parseInt(BF.taksitSayisi, 10) || 0);
-    g += '<div class="bilgi-yazi" id="bf-toplam">Toplam geri ödeme <b class="say" style="color:var(--yazi)">' + tl(top) + "</b></div>";
+    g += '<div class="bilgi-yazi" id="bf-toplam">Toplam geri ödeme <b class="say" style="color:var(--yazi)">' + tlAcik(top) + "</b></div>";
     g += '<div class="alan"><label for="bf-ilk">İlk taksit tarihi</label><div class="girdi"><input id="bf-ilk" type="date" data-bf="ilk" value="' + esc(BF.ilk) + '"></div></div>';
     g += cipSatiri("Sıklık", [["ay1", "Her ay"], ["gun28", "28 günde bir"], ["gun30", "30 günde bir"], ["gunN", "Gün sayısı…"]].map(([id, ad]) => cip(ad, BF.siklik === id, 'data-is="bf-siklik" data-id="' + id + '"')).join(""));
     if (BF.siklik === "gunN") g += alan("Kaç günde bir", "gunSayisi", 'inputmode="numeric" placeholder="Örn. 45"');
@@ -322,7 +332,7 @@ function borcFormu() {
     sonra: k => k.querySelectorAll("[data-bf]").forEach(i => i.addEventListener("input", () => {
       BF[i.dataset.bf] = i.value;
       const t = $("bf-toplam");
-      if (t) t.innerHTML = 'Toplam geri ödeme <b class="say" style="color:var(--yazi)">' + tl(tutarOku(BF.taksit) * (parseInt(BF.taksitSayisi, 10) || 0)) + "</b>";
+      if (t) t.innerHTML = 'Toplam geri ödeme <b class="say" style="color:var(--yazi)">' + tlAcik(tutarOku(BF.taksit) * (parseInt(BF.taksitSayisi, 10) || 0)) + "</b>";
     }))
   };
 }
