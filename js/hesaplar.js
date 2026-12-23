@@ -27,8 +27,9 @@ EKRANLAR.hesaplar = function () {
       let alt, tutar;
       if (kartMi(h)) {
         const s = kartDurumu(h);
-        alt = s.ekstre ? (s.ekstre.kalan > 0 ? "Bu ekstreye " + tl(s.ekstre.kalan) : s.ekstre.borc > 0 ? "Ekstre ödendi" : "Ekstre borcu yok") : "Kredi kartı";
-        tutar = '<span class="tutar">' + (s.kullanilan > 0 ? "−" + tl(s.kullanilan) : tl(0)) + "</span>";
+        // Büyük rakam bu ay ödenecek tutar, altında kartın bütün borcu (1.9.1). Kesim günü girilmemiş kartta ikisi aynı.
+        alt = !(s.kullanilan > 0) ? "Borç yok" : s.ekstre ? "Toplam borç " + tl(s.kullanilan) : "Toplam borç";
+        tutar = '<span class="tutar">' + tl(s.ekstre ? s.ekstre.kalan : s.kullanilan) + "</span>";
       } else {
         alt = bs.ad === "Nakit" ? "Nakit" : "Banka";
         const b = bakiye(h);
@@ -382,6 +383,6 @@ function netVarlikKarti(nv) {
     '<div class="bilgi-izgara" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--cizgi)">' +
     "<div><small>Hesaplar</small><b>" + tlIsaretli(nv.hesap).replace("+", "") + "</b></div>" +
     "<div><small>Birikim</small><b>" + tl(nv.birikim) + "</b></div>" +
-    "<div><small>Kart borçları</small><b" + (nv.kart > 0 ? ' class="gider-renk"' : "") + ">" + (nv.kart > 0 ? "−" : "") + tl(nv.kart) + "</b></div>" +
+    "<div><small>Toplam kart borcu</small><b" + (nv.kart > 0 ? ' class="gider-renk"' : "") + ">" + (nv.kart > 0 ? "−" : "") + tl(nv.kart) + "</b></div>" +
     "<div><small>Borçlar</small><b" + (nv.borc > 0 ? ' class="gider-renk"' : "") + ">" + (nv.borc > 0 ? "−" : "") + tl(nv.borc) + "</b></div></div></div>";
 }
