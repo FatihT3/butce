@@ -259,8 +259,8 @@ function ozetAcilim(turu, id, bas, son, ayMi) {
     const ad = k.baskasina && k.not && k.kalemId === KALEM_BASKASINA ? k.not : kalemAdi(k);
     const geri = turu === "gider" ? satirIadesi(k) : 0;
     const iadeMi = geri && D.kayitlar.some(i => i.magaza && iadeHarcamasi(i) && harcamaParcalari(k).includes(iadeHarcamasi(i)));
-    return satirHtml(ad, kisaTarih(k.tarih) + " · " + hesapAdi(k.hesapId) + (k.taksitGrup ? " · " + k.taksitNo + "/" + k.taksitSayisi + " taksit" : "") + (k.not && !k.baskasina ? " · " + k.not : "") +
-      (geri ? " · " + tl(geri) + (iadeMi ? " iade edildi" : " geri ödendi") : ""), null, 'data-is="kayit-duzenle" data-id="' + k.id + '"', false, k.tutar);
+    return satirHtml(ad, kisaTarih(k.tarih) + (geri ? " · " + tl(geri) + (iadeMi ? " iade edildi" : " geri ödendi") : "") + " · " + hesapAdi(k.hesapId) +
+      (k.taksitGrup ? " · " + k.taksitNo + "/" + k.taksitSayisi + " taksit" : "") + (k.not && !k.baskasina ? " · " + k.not : ""), null, 'data-is="kayit-duzenle" data-id="' + k.id + '"', false, k.tutar);
   };
   if (turu === "gelir") return ayMi ? '<div class="ozet-alt kayitlar">' + l.map(kayitSatiri).join("") + "</div>" : "";
   // Alt başlıklar; arkadaştan gelen geri ödemeler kendi alt başlığından düşer
@@ -297,7 +297,7 @@ ALT_SAYFALAR.ozetDetay = function (s) {
   if (l.length) html += '<div class="bolum"><div class="bolum-baslik"><span>Kayıtlar</span></div><div class="kutu">' + l.map(k => {
     const ad2 = k.baskasina && k.not && k.kalemId === KALEM_BASKASINA ? k.not : kalemAdi(k);
     const geri = satirIadesi(k);
-    return satirHtml(ad2, uzunTarih(k.tarih) + " · " + hesapAdi(k.hesapId) + (k.not && !k.baskasina ? " · " + k.not : "") + (geri ? " · " + tl(geri) + (D.kayitlar.some(i => i.magaza && iadeHarcamasi(i) && harcamaParcalari(k).includes(iadeHarcamasi(i))) ? " iade edildi" : " geri ödendi") : ""), null, 'data-is="kayit-duzenle" data-id="' + k.id + '"', false, k.tutar);
+    return satirHtml(ad2, uzunTarih(k.tarih) + (geri ? " · " + tl(geri) + (D.kayitlar.some(i => i.magaza && iadeHarcamasi(i) && harcamaParcalari(k).includes(iadeHarcamasi(i))) ? " iade edildi" : " geri ödendi") : "") + " · " + hesapAdi(k.hesapId) + (k.not && !k.baskasina ? " · " + k.not : ""), null, 'data-is="kayit-duzenle" data-id="' + k.id + '"', false, k.tutar);
   }).join("") + "</div></div>";
   if (dusler.length) html += '<div class="bolum"><div class="bolum-baslik"><span>Geri ödemeler</span></div><div class="kutu">' +
     dusler.slice().sort((a, b) => b.i.tarih.localeCompare(a.i.tarih)).map(x => iadeSatiri(x.i, true)).join("") + "</div></div>";

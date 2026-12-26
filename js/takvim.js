@@ -114,7 +114,7 @@ function gunSatirlari(tarih) {
     const d = krediDurumu(b);
     if (!d.acik.includes(tarih)) return;
     const gecti = tarih <= bugun();
-    l.push({ saat: "98", html: '<div class="satir' + (gecti ? "" : " planli") + '" style="opacity:1"><span class="ana"' + (gecti ? "" : ' style="opacity:.6"') + "><b>" + esc(b.ad) + "</b><small" + (gecti ? ' class="uyari-renk"' : "") + ">" +
+    l.push({ saat: "98", html: '<div class="satir' + (gecti ? "" : " planli") + '" style="opacity:1"><span class="ana"' + (gecti ? "" : ' style="opacity:.75"') + "><b>" + esc(b.ad) + "</b><small" + (gecti ? ' class="uyari-renk"' : "") + ">" +
       (d.kismi(tarih) ? (gecti ? "⚠ " : "") + "Eksik kaldı · " : gecti ? "⚠ Ödenmedi · " : "") + (d.tarihler.indexOf(tarih) + 1) + "/" + b.taksitSayisi + " taksit · " + esc(hesapAdi(b.odemeHesapId)) + '</small></span><span class="tutar">' + tl(d.eksik(tarih)) + "</span>" +
       '<button type="button" class="kucuk-dugme mavi" data-is="borc-ode" data-id="' + b.id + '" data-t="' + tarih + '">Öde</button></div>' });
   });

@@ -95,7 +95,7 @@ function tekrarGunSatirlari(tarih) {
   });
   if (tarih > bugun()) planliTekrarlar(tarih, tarih).forEach(p => {
     const r = p.kural;
-    html += '<div class="satir planli" style="opacity:1"><span class="ana" style="opacity:.6"><b>' + esc(kalemAdi(r)) + "</b><small>Tekrar · " + esc(siklikMetni(r)) + " · " + esc(hesapAdi(r.hesapId)) + '</small></span><span class="tutar ' + (r.tip === "gelir" ? "gelir-renk" : "gider-renk") + '" style="opacity:.6;font-style:italic">' + tlIsaretli(r.tip === "gelir" ? r.tutar : -r.tutar) + "</span>" +
+    html += '<div class="satir planli" style="opacity:1"><span class="ana" style="opacity:.75"><b>' + esc(kalemAdi(r)) + "</b><small>Tekrar · " + esc(siklikMetni(r)) + " · " + esc(hesapAdi(r.hesapId)) + '</small></span><span class="tutar ' + (r.tip === "gelir" ? "gelir-renk" : "gider-renk") + '" style="opacity:.6;font-style:italic">' + tlIsaretli(r.tip === "gelir" ? r.tutar : -r.tutar) + "</span>" +
       '<button type="button" class="kucuk-dugme" data-is="tekrar-atla" data-id="' + r.id + '" data-t="' + tarih + '">Atla</button></div>';
   });
   return html;

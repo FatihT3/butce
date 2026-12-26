@@ -149,7 +149,7 @@ ALT_SAYFALAR.borc = function (s) {
   }
   if (b.odemeHesapId) bilgi.push(["Ödeme hesabı", hesapAdi(b.odemeHesapId)]);
   if (b.not) bilgi.push(["Not", b.not]);
-  html += '<div class="bolum"><div class="bolum-baslik"><span>Bilgiler</span></div><div class="kutu">' + bilgi.map(([a, v]) => '<div class="satir"><span class="ana"><small style="font-size:14px">' + esc(a) + '</small></span><span class="tutar" style="font-weight:500;white-space:normal;text-align:right">' + esc(v) + "</span></div>").join("") + "</div></div>";
+  html += '<div class="bolum"><div class="bolum-baslik"><span>Bilgiler</span></div><div class="kutu">' + bilgi.map(([a, v]) => '<div class="satir"><span class="ana" style="flex:1 0 auto"><small style="font-size:14px">' + esc(a) + '</small></span><span class="tutar" style="font-weight:500;white-space:normal;text-align:right">' + esc(v) + "</span></div>").join("") + "</div></div>";
   // Ödemeler
   const od = b.odemeler.slice().sort((x, y) => (y.taksitTarihi || y.tarih).localeCompare(x.taksitTarihi || x.tarih));
   if (od.length) html += '<div class="bolum"><div class="bolum-baslik"><span>Ödemeler</span></div><div class="kutu">' + od.map(o => {
@@ -288,7 +288,7 @@ TIK["borc-duzenle"] = el => {
   BF = { yeni: false, id: b.id, tur: b.tur, ad: b.ad, birim: b.birim, toplam: kutuyaYaz(b.toplam), girdi: !!b.girisHesapId, girisHesapId: b.girisHesapId || (tumHesaplar()[0] || {}).id,
     girisMiktar: kutuyaYaz(b.girisMiktar || 0), girisTarih: b.girisTarih || bugun(), odemeHesapId: b.odemeHesapId || "", not: b.not || "",
     cekilen: kutuyaYaz(b.cekilen || 0), taksit: kutuyaYaz(b.taksit || 0), taksitSayisi: b.taksitSayisi ? String(b.taksitSayisi) : "",
-    ilk: b.plan ? b.plan.baslangic : bugun(), siklik: b.plan ? (b.plan.siklik === "gun" ? ([28, 30].includes(b.plan.aralik) ? "gun" + b.plan.aralik : "gunN") : "ay1") : "ay1",
+    ilk: b.plan ? b.plan.baslangic : bugun(), siklik: b.plan ? (b.plan.siklik === "gun" ? ([28, 30].includes(b.plan.aralik) ? "gun" + b.plan.aralik : "gunN") : b.plan.aralik > 1 ? "ayN" : "ay1") : "ay1", aySayisi: b.plan && b.plan.siklik !== "gun" ? b.plan.aralik : 1,
     gunSayisi: b.plan && b.plan.siklik === "gun" ? String(b.plan.aralik) : "", onceden: "", hata: "" };
   panelAc(borcFormu);
 };
@@ -319,7 +319,7 @@ function borcFormu() {
     const top = tutarOku(BF.taksit) * (parseInt(BF.taksitSayisi, 10) || 0);
     g += '<div class="bilgi-yazi" id="bf-toplam">Toplam geri ödeme <b class="say" style="color:var(--yazi)">' + tlAcik(top) + "</b></div>";
     g += '<div class="alan"><label for="bf-ilk">İlk taksit tarihi</label><div class="girdi"><input id="bf-ilk" type="date" data-bf="ilk" value="' + esc(BF.ilk) + '"></div></div>';
-    g += cipSatiri("Sıklık", [["ay1", "Her ay"], ["gun28", "28 günde bir"], ["gun30", "30 günde bir"], ["gunN", "Gün sayısı…"]].map(([id, ad]) => cip(ad, BF.siklik === id, 'data-is="bf-siklik" data-id="' + id + '"')).join(""));
+    g += cipSatiri("Sıklık", [["ay1", "Her ay"], ...(BF.aySayisi > 1 ? [["ayN", BF.aySayisi + " ayda bir"]] : []), ["gun28", "28 günde bir"], ["gun30", "30 günde bir"], ["gunN", "Gün sayısı…"]].map(([id, ad]) => cip(ad, BF.siklik === id, 'data-is="bf-siklik" data-id="' + id + '"')).join(""));
     if (BF.siklik === "gunN") g += alan("Kaç günde bir", "gunSayisi", 'inputmode="numeric" placeholder="Örn. 45"');
     if (BF.yeni) g += alan("Daha önce ödenen taksit sayısı", "onceden", 'inputmode="numeric" placeholder="0"');
     g += hesapSecici("Taksit ödeme hesabı", "odemeHesapId", "bf-odeme");
@@ -354,12 +354,22 @@ TIK["bf-kaydet"] = () => {
     if (!BF.ilk) return hata("İlk taksit tarihini seç.");
     if (!BF.odemeHesapId) return hata("Taksit ödeme hesabını seç.");
     let plan = { siklik: "ay", aralik: 1, baslangic: BF.ilk };
+    if (BF.siklik === "ayN") plan.aralik = BF.aySayisi; // eski yedekten gelen N ayda bir taksit (1.9.6: düzenlenince aylığa dönüyordu)
     if (BF.siklik === "gun28" || BF.siklik === "gun30") plan = { siklik: "gun", aralik: +BF.siklik.slice(3), baslangic: BF.ilk };
     if (BF.siklik === "gunN") { const n = parseInt(BF.gunSayisi, 10); if (!(n > 0)) return hata("Gün sayısını yaz."); plan = { siklik: "gun", aralik: n, baslangic: BF.ilk }; }
     const toplam = y2(taksit * sayi_);
     if (eski && borcOdenen(eski) > toplam + 0.004) return hata("Toplam, ödenenden az olamaz.");
+    const eskiTarihler = eski ? krediTarihleri(eski) : [];
     Object.assign(b, { ad, tur: "kredi", birim: "TL", toplam, cekilen, taksit, taksitSayisi: sayi_, plan, odemeHesapId: BF.odemeHesapId, not: BF.not.trim(),
       girisHesapId: BF.girisHesapId || null, girisMiktar: BF.girisHesapId ? cekilen : 0, girisTarih: BF.girisTarih });
+    // Taksit günleri değişirse ödemeler aynı sıradaki taksitte kalır (1.9.6: ödenmiş taksitler ödenmemiş görünüyordu)
+    const yeniTarihler = krediTarihleri(b);
+    b.odemeler.forEach(o => {
+      const t = yeniTarihler[eskiTarihler.indexOf(o.taksitTarihi)];
+      if (!t) return;
+      if (o.onceden) o.tarih = t;
+      o.taksitTarihi = t;
+    });
     if (!eski) {
       const once = Math.min(parseInt(BF.onceden, 10) || 0, sayi_);
       krediTarihleri(b).slice(0, once).forEach(t => b.odemeler.push({ id: uid(), tarih: t, miktar: taksit, taksitTarihi: t, onceden: true }));

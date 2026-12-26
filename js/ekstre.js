@@ -169,7 +169,8 @@ function ekstreCoz(satirlar) {
   s.satirlar.filter(r => r.tur === "indirim").forEach(r => {
     const ind = -r.tutar;
     const adaylar = s.satirlar.filter(h => (h.tur === "harcama" || h.tur === "taksit") && h.sanal === r.sanal && Math.abs(gunFarki(h.tarih, r.tarih)) <= 1 &&
-      h.anahtar.slice(0, 5) === r.anahtar.slice(0, 5) && h.tutar - h.indirim > ind);
+      h.anahtar.slice(0, 5) === r.anahtar.slice(0, 5) && h.tutar - h.indirim > ind)
+      .sort((a, b) => Math.abs(gunFarki(a.tarih, r.tarih)) - Math.abs(gunFarki(b.tarih, r.tarih))); // önce aynı gün (1.9.6)
     const net = h => (h.tutar - h.indirim - ind).toFixed(2);
     const h = adaylar.find(a => r.aciklama.includes(net(a))) || adaylar[0];
     if (h) { h.indirim = y2(h.indirim + ind); r.bagli = h.id; }

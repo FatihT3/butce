@@ -7,7 +7,7 @@
 // =====================================================
 
 function ayarSatiri(simgeAd, ad, deger, veri, renk) {
-  return '<button type="button" class="satir" ' + veri + ">" + simge(simgeAd, renk || "#7AA7FF", 20) + '<span class="ana"><b' + (renk ? ' style="color:' + renk + '"' : "") + ">" + esc(ad) + "</b></span>" +
+  return '<button type="button" class="satir" ' + veri + ">" + simge(simgeAd, renk || "#7AA7FF", 20) + '<span class="ana"><b' + (renk ? ' style="color:' + (SIMGE_RENK[renk] || renk) + '"' : "") + ">" + esc(ad) + "</b></span>" +
     (deger !== "" && deger != null ? '<span class="soluk say" style="font-size:15px">' + esc(deger) + "</span>" : "") + (renk ? "" : simge("sag", "#9AA3B2", 18)) + "</button>";
 }
 EKRANLAR.ayarlar = function () {
@@ -357,7 +357,7 @@ ALT_SAYFALAR.ara = function () {
   const aylar = new Set(l.map(k => k.tarih.slice(0, 7))).size || 1;
   const secenek = (ad, alan, liste) => '<label class="cip" style="position:relative">' + esc(liste.find(x => x[0] === ARA[alan])[1]) + " ▾" +
     '<select data-ara="' + alan + '" aria-label="' + ad + '" style="position:absolute;inset:0;opacity:0">' + liste.map(([v, a]) => '<option value="' + v + '"' + (ARA[alan] === v ? " selected" : "") + ">" + esc(a) + "</option>").join("") + "</select></label>";
-  let html = '<div class="yigin"><div class="girdi" style="border-width:1.5px">' + simge("ara", "#9AA3B2", 20) + '<input id="ara-metin" type="search" placeholder="Kalem, not, hesap ya da tutar" value="' + esc(ARA.metin) + '" autocomplete="off"></div>' +
+  let html = '<div class="yigin"><div class="girdi" style="border-width:1.5px">' + simge("ara", "#9AA3B2", 20) + '<input id="ara-metin" type="search" aria-label="Kayıt ara" placeholder="Kalem, not, hesap ya da tutar" value="' + esc(ARA.metin) + '" autocomplete="off"></div>' +
     '<div class="cipler" style="margin:0 -16px;padding:0 16px">' +
     secenek("Tarih", "tarih", [["buay", "Bu dönem"], ["3ay", "Son 3 ay"], ["buyil", "Bu yıl"], ["hepsi", "Tüm zamanlar"]]) +
     secenek("Tür", "tur", [["hepsi", "Gelir ve gider"], ["gider", "Gider"], ["gelir", "Gelir"]]) +
