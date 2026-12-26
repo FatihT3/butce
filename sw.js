@@ -2,7 +2,7 @@
 // Dosyalar tek tek tazelenmez (1.7): ağ zayıfken eski ve yeni dosyalar karışabiliyordu. Yeni sürüm ancak bütün dosyaları
 // eksiksiz indiyse kurulur, yoksa eski sürüm çalışmaya devam eder ve sonra yeniden denenir.
 // Her güncellemede buradaki ve js/ana.js'deki SURUM birlikte değişmeli; değişmezse telefona yeni dosya gitmez.
-const SURUM = "sifir-1.9.8";
+const SURUM = "sifir-1.9.9";
 const DOSYALAR = ["./", "index.html", "app.css", "manifest.webmanifest", "icon.png",
   "js/temel.js", "js/veri.js", "js/ui.js", "js/tutar.js", "js/hesapmakinesi.js", "js/kayit.js", "js/takvim.js", "js/hesaplar.js", "js/ozet.js",
   "js/borc.js", "js/birikim.js", "js/tekrar.js", "js/abonelik.js", "js/etiket.js", "js/ekstre.js", "lib/pdf.min.js", "lib/pdf.worker.min.js", "js/ayarlar.js", "js/yedek.js", "js/ana.js"];

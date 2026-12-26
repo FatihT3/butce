@@ -313,12 +313,15 @@ TIK["hf-kaydet"] = () => {
       if (limit + 0.001 < mevcut) { HF.hata = "Limit mevcut borçtan düşük olamaz."; return panelTazele(); }
     }
   }
+  let ilkHesap = null; // ilk açılışta eklenen hesap yeni kayıtta seçili gelir
   if (HF.yeni) {
     const h = Object.assign({ id: uid() }, veri);
+    if (HF.ilk) ilkHesap = h.id;
     if (kart) h.kesimSonraki = true; // yeni kartta kesim günü harcamaları sonraki ekstreye
     D.hesaplar.hesaplar.push(h);
   } else Object.assign(hesapBul(HF.id), veri);
   kaydet("hesaplar");
+  if (ilkHesap) yaz("sifir_sonHesap", ilkHesap);
   HF = null; panelKapat(); ciz();
 };
 // Silme (hf-sil): ayarlar.js

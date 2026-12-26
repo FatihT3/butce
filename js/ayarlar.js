@@ -589,10 +589,13 @@ function hosgeldinAc() {
   panelAc(() => ({
     baslik: "Hoş geldin", altBaslik: "Başlamak için cüzdanındaki nakdi yazabilirsin",
     govde: '<div class="alan"><label for="hg-nakit">Cüzdan’daki nakit</label><div class="girdi buyuk"><input id="hg-nakit" inputmode="decimal" placeholder="0" autocomplete="off"><span class="birim">₺</span></div></div>' +
-      '<div class="bilgi-yazi">Banka hesaplarını ve kredi kartlarını Hesaplar sekmesinden ekleyebilirsin. Veriler sadece bu telefonda saklanır.</div>',
+      '<div class="bilgi-yazi">Nakit kullanmıyorsan doğrudan banka hesabını ya da kredi kartını ekle. Diğerlerini sonra Hesaplar sekmesinden ekleyebilirsin. Veriler sadece bu telefonda saklanır.</div>' +
+      '<button type="button" class="ekle-dugme" data-is="hg-hesap">' + simge("arti", "#7AA7FF", 20, 2) + "Hesap ekle</button>",
     ayak: '<button type="button" class="dugme ikincil" data-is="hg-gec">Şimdilik geç</button><button type="button" class="dugme" data-is="hg-kaydet">Kaydet</button>',
     sonra: k => k.querySelector("#hg-nakit").addEventListener("input", e => { nakit = e.target.value; })
   }));
   TIK["hg-kaydet"] = () => { hesapBul("cuzdan").baslangic = tutarOku(nakit); kaydet("hesaplar"); panelKapat(); ciz(); };
+  // Yazılan nakit de kaydedilir; ilk harcama eklenen hesapla açılsın diye hesap formu "ilk" ile açılır (1.9.9)
+  TIK["hg-hesap"] = () => { hesapBul("cuzdan").baslangic = tutarOku(nakit); kaydet("hesaplar"); UI.paneller.pop(); TIK["hesap-ekle"](); HF.ilk = true; };
   TIK["hg-gec"] = () => { kaydet("hesaplar"); panelKapat(); };
 }
