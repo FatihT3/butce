@@ -118,7 +118,7 @@ function kaydet(...adlar) {
   if (veriBozuk()) throw new KayitHatasi("Okunamayan veri var");
   const eski = [];
   try {
-    adlar.forEach(a => { const k = ANAHTAR[a], v = JSON.stringify(D[a]); eski.push([k, localStorage.getItem(k)]); localStorage.setItem(k, v); });
+    adlar.forEach(a => { const k = ANAHTAR[a], v = JSON.stringify(D[a]), e = localStorage.getItem(k); if (e === v) return; eski.push([k, e]); localStorage.setItem(k, v); }); // değişmeyen yeniden yazılmaz (1.9.7)
   } catch (e) {
     eski.reverse().forEach(([k, v]) => { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); });
     Object.keys(ANAHTAR).forEach(a => { D[a] = sonHaline(D[a], veriOku(a)); });
@@ -205,9 +205,17 @@ function grupRengiAta(grup, renk) {
 const giderGruplari = () => D.kategoriler.gider;
 const grupBul = id => D.kategoriler.gider.find(g => g.id === id);
 function kalemBul(kalemId) {
+  if (ARA_BELLEK) return birKez("kalemler", kalemDizini).get(kalemId) || null;
   for (const g of D.kategoriler.gider) { const k = g.kalemler.find(x => x.id === kalemId); if (k) return { grup: g, kalem: k }; }
   const k = D.kategoriler.gelir.find(x => x.id === kalemId);
   return k ? { grup: null, kalem: k } : null;
+}
+// Çizim için kalem kimliği → { grup, kalem } (kalemBul gibi ilk bulunan)
+function kalemDizini() {
+  const m = new Map(), ekle = (grup, kalem) => { if (!m.has(kalem.id)) m.set(kalem.id, { grup, kalem }); };
+  D.kategoriler.gider.forEach(g => g.kalemler.forEach(k => ekle(g, k)));
+  D.kategoriler.gelir.forEach(k => ekle(null, k));
+  return m;
 }
 // Kaydın güncel kalem adı (kalem silinmişse kayıttaki ad)
 function kalemAdi(k) { const b = kalemBul(k.kalemId); return b ? b.kalem.ad : (k.kalemAd || "—"); }
@@ -259,35 +267,42 @@ const hesapTuru = h => (baslikBul(h.baslikId) || {}).tur || "diger";
 const kartMi = h => !!h && hesapTuru(h) === "kart";
 const hesapAdi = id => (hesapBul(id) || {}).ad || "—";
 
-// Bir hesabın bütün hareketleri (+ giriş, − çıkış)
+// Bir hesabın bütün hareketleri (+ giriş, − çıkış). Çizimde bütün hesaplarınki tek geçişte ayrılır; dönen liste yerinde sıralanmaz.
 function hareketler(hesapId) {
+  if (ARA_BELLEK) return birKez("hareketler", hareketDizini).get(hesapId) || [];
   const l = [];
+  hareketleriGez((id, m) => { if (id === hesapId) l.push(m()); });
+  return l;
+}
+function hareketDizini() {
+  const d = new Map();
+  hareketleriGez((id, m) => { if (d.has(id)) d.get(id).push(m()); else d.set(id, [m()]); });
+  return d;
+}
+function hareketleriGez(ekle) {
   D.kayitlar.forEach(k => {
-    if (k.hesapId === hesapId) l.push({ tur: "kayit", id: k.id, miktar: k.tip === "gider" ? -k.tutar : k.tutar, tarih: k.tarih, saat: k.saat || "", k });
+    ekle(k.hesapId, () => ({ tur: "kayit", id: k.id, miktar: k.tip === "gider" ? -k.tutar : k.tutar, tarih: k.tarih, saat: k.saat || "", k }));
   });
   D.havaleler.forEach(t => {
-    if (t.kaynak === hesapId) l.push({ tur: "havale", id: t.id, miktar: -t.tutar, tarih: t.tarih, saat: t.saat || "", t, giden: true });
-    if (t.hedef === hesapId) l.push({ tur: "havale", id: t.id, miktar: t.tutar, tarih: t.tarih, saat: t.saat || "", t, giden: false });
+    ekle(t.kaynak, () => ({ tur: "havale", id: t.id, miktar: -t.tutar, tarih: t.tarih, saat: t.saat || "", t, giden: true }));
+    ekle(t.hedef, () => ({ tur: "havale", id: t.id, miktar: t.tutar, tarih: t.tarih, saat: t.saat || "", t, giden: false }));
   });
   D.esitlemeler.forEach(e => {
-    if (e.hesapId === hesapId) l.push({ tur: "esitleme", id: e.id, miktar: e.miktar, tarih: e.tarih, saat: "", e });
+    ekle(e.hesapId, () => ({ tur: "esitleme", id: e.id, miktar: e.miktar, tarih: e.tarih, saat: "", e }));
   });
   // Borç: para hesaba girdiyse giriş; ödemeler hesaptan çıkar (döviz/altında TL tutarı kadar)
   D.borclar.forEach(b => {
-    if (b.girisHesapId === hesapId && b.girisMiktar > 0) l.push({ tur: "borcgiris", id: b.id, miktar: b.girisMiktar, tarih: b.girisTarih || bugun(), saat: "", b });
+    if (b.girisMiktar > 0) ekle(b.girisHesapId, () => ({ tur: "borcgiris", id: b.id, miktar: b.girisMiktar, tarih: b.girisTarih || bugun(), saat: "", b }));
     b.odemeler.forEach(o => {
-      if (o.hesapId !== hesapId) return;
       const m = b.birim === "TL" ? o.miktar : (o.tlTutar || 0);
-      if (m) l.push({ tur: "borcodeme", id: o.id, miktar: -m, tarih: o.tarih, saat: "", b, o });
+      if (m) ekle(o.hesapId, () => ({ tur: "borcodeme", id: o.id, miktar: -m, tarih: o.tarih, saat: "", b, o }));
     });
   });
   // Birikim: yatırma hesaptan çıkar, çekme hesaba girer (döviz/altında TL tutarı kadar)
   D.birikimler.forEach(s => s.hareketler.forEach(h => {
-    if (h.hesapId !== hesapId) return;
     const tlm = s.birim === "TL" ? Math.abs(h.miktar) : (h.tlTutar || 0);
-    if (tlm) l.push({ tur: "birikim", id: h.id, miktar: h.miktar > 0 ? -tlm : tlm, tarih: h.tarih, saat: "", s, h });
+    if (tlm) ekle(h.hesapId, () => ({ tur: "birikim", id: h.id, miktar: h.miktar > 0 ? -tlm : tlm, tarih: h.tarih, saat: "", s, h }));
   }));
-  return l;
 }
 // Bugüne kadarki bakiye (ileri tarihliler hariç). Kartta eksi = borç.
 function bakiye(h, tarihe) {
@@ -326,6 +341,11 @@ function kapanisKesimi(h, tarih, negatif) {
 }
 
 function kartDurumu(h) {
+  const m = birKez("kartlar", () => new Map());
+  if (!m.has(h)) m.set(h, kartDurumuHesapla(h));
+  return m.get(h);
+}
+function kartDurumuHesapla(h) {
   const bg = bugun();
   const hl = hareketler(h.id);
   const tumBorc = y2(-((h.baslangic || 0) + hl.reduce((t, m) => t + m.miktar, 0)));
@@ -481,31 +501,54 @@ function aralikToplami(bas, son) {
 // Taksitler değişmez, para iade günü tek seferde hesaba/karta girer.
 // =====================================================
 const KALEM_BASKASINDAN = "Başkasından gelen";
+// Çizim için kayıt dizinleri (hepsi D.kayitlar sırasında): kimlik → kayıt, kimlik → gider, taksit grubu → giderler, harcama → iadeleri
+function kayitDizini() {
+  const d = { hepsi: new Map(), gider: new Map(), taksit: new Map(), iade: new Map() };
+  const ekle = (m, a, x) => { if (m.has(a)) m.get(a).push(x); else m.set(a, [x]); };
+  D.kayitlar.forEach((k, sira) => {
+    if (!d.hepsi.has(k.id)) d.hepsi.set(k.id, k);
+    if (k.tip === "gider") { if (!d.gider.has(k.id)) d.gider.set(k.id, k); if (k.taksitGrup) ekle(d.taksit, k.taksitGrup, k); }
+    else if (k.tip === "iade") ekle(d.iade, k.iadeKayitId, { sira, i: k });
+  });
+  return d;
+}
+const kayitlarDizini = () => birKez("kayitlar", kayitDizini);
+const kayitBul = id => ARA_BELLEK ? kayitlarDizini().hepsi.get(id) : D.kayitlar.find(k => k.id === id);
 const iadeAdi = k => k.magaza ? "İade" : KALEM_BASKASINDAN;
 function iadeHarcamasi(i) {
   if (!i || i.tip !== "iade" || !i.iadeKayitId) return null;
+  if (ARA_BELLEK) return kayitlarDizini().gider.get(i.iadeKayitId) || null;
   return D.kayitlar.find(k => k.id === i.iadeKayitId && k.tip === "gider") || null;
 }
 // Harcamanın bütün parçaları (taksitliyse bütün taksitler)
 function harcamaParcalari(k) {
+  if (ARA_BELLEK && k && k.taksitGrup) return (kayitlarDizini().taksit.get(k.taksitGrup) || []).slice();
   return k && k.taksitGrup ? D.kayitlar.filter(x => x.tip === "gider" && x.taksitGrup === k.taksitGrup) : (k ? [k] : []);
 }
 // Harcamanın toplam tutarı (taksitliyse bütün taksitler)
 const harcamaToplami = k => y2(harcamaParcalari(k).reduce((t, x) => t + x.tutar, 0));
 // Bir harcamaya yapılan geri ödemelerin toplamı (haric: düzenlenen geri ödeme). Taksitlide bütün taksitlere yapılanlar.
 function iadeToplami(kayitId, haric) {
-  const k = D.kayitlar.find(x => x.id === kayitId);
+  const k = kayitBul(kayitId);
   const idler = new Set(k ? harcamaParcalari(k).map(x => x.id) : [kayitId]);
   const disari = i => haric instanceof Set ? haric.has(i.id) : i.id === haric; // haric: kimlik ya da kimlik kümesi (taksitli iade grubu)
+  if (ARA_BELLEK) {
+    const l = [], d = kayitlarDizini().iade;
+    idler.forEach(id => l.push(...(d.get(id) || [])));
+    if (idler.size > 1) l.sort((a, b) => a.sira - b.sira); // toplama sırası da aynı kalsın
+    return y2(l.reduce((t, x) => t + (disari(x.i) ? 0 : x.i.tutar), 0));
+  }
   return y2(D.kayitlar.reduce((t, i) => t + (i.tip === "iade" && idler.has(i.iadeKayitId) && !disari(i) ? i.tutar : 0), 0));
 }
 // Satırda gösterilecek iade: taksite bölünmüş iade varsa sadece o taksidin payı, yoksa harcamanın bütün iadesi
 function satirIadesi(k) {
-  const pay = D.kayitlar.reduce((t, i) => t + (i.tip === "iade" && i.iadeTaksit && i.iadeKayitId === k.id ? i.tutar : 0), 0);
+  const l = ARA_BELLEK ? (kayitlarDizini().iade.get(k.id) || []).map(x => x.i) : D.kayitlar;
+  const pay = l.reduce((t, i) => t + (i.tip === "iade" && i.iadeTaksit && i.iadeKayitId === k.id ? i.tutar : 0), 0);
   return pay > 0 ? y2(pay) : iadeToplami(k.id);
 }
 // Bütün düşümler: [{ i (iade kaydı), h (harcama), iadeSatiri (true: "İadeler" satırında, iadenin günü), tarih, grupId, kalem, d }]
-function iadeDusumleri() {
+function iadeDusumleri() { return birKez("iadeDusumleri", iadeDusumleriniBul); }
+function iadeDusumleriniBul() {
   const l = [];
   D.kayitlar.forEach(i => {
     const h = iadeHarcamasi(i);

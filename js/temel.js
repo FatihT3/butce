@@ -6,6 +6,22 @@
 
 const $ = id => document.getElementById(id);
 
+// ---------- Çizim süresince ara bellek (1.9.7) ----------
+// Bir ekran çizilirken aynı hesap (hesap hareketleri, kart durumu, iadeler…) defalarca isteniyor. cizerken() içinde her biri bir kez
+// yapılır, çizim bitince hepsi atılır: ekran metni üretilirken veri değişmediği için eski sonuç kalamaz. Veriyi değiştiren
+// işlemler (Kaydet, Sil…) cizerken() içinde çalışmaz; onlarda ARA_BELLEK null'dur ve her şey veriden hesaplanır.
+let ARA_BELLEK = null;
+function cizerken(is) {
+  if (ARA_BELLEK) return is();
+  ARA_BELLEK = {};
+  try { return is(); } finally { ARA_BELLEK = null; }
+}
+// Çizim sırasında bir kez hesaplanır, dışında her seferinde
+function birKez(ad, hesapla) {
+  if (!ARA_BELLEK) return hesapla();
+  return ad in ARA_BELLEK ? ARA_BELLEK[ad] : (ARA_BELLEK[ad] = hesapla());
+}
+
 // HTML içine yazılacak metni güvenli hale getirir
 function esc(s) {
   return String(s == null ? "" : s)
@@ -22,6 +38,7 @@ function uid() {
 }
 
 // ---------- Para biçimi ----------
+const _kisaBicim = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 1 });
 const _tlBicim = new Intl.NumberFormat("tr-TR", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 // 1234.5 → "1.234,5 ₺"
 // Tutarları gizleme (1.9, üst bardaki göz): açıkken ekrana yazılan tutarlar •••• olur. Giriş kutuları gizlenmez.
@@ -38,7 +55,7 @@ function sayi(n) { return tutarGizli ? "••••" : _tlBicim.format(y2(n)); 
 function kisa(n) {
   if (tutarGizli) return "•••";
   n = Math.abs(Math.round(n));
-  if (n >= 1e6) return (n / 1e6).toLocaleString("tr-TR", { maximumFractionDigits: 1 }) + "M";
+  if (n >= 1e6) return _kisaBicim.format(n / 1e6) + "M";
   if (n >= 1e5) return Math.round(n / 1e3) + "B";
   return _tlBicim.format(n);
 }
@@ -65,7 +82,8 @@ const GUNLER_KISA = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
 const ikiHane = n => String(n).padStart(2, "0");
 function tarihYaz(d) { return d.getFullYear() + "-" + ikiHane(d.getMonth() + 1) + "-" + ikiHane(d.getDate()); }
 function tarihOku(s) { const [y, m, g] = s.split("-").map(Number); return new Date(y, m - 1, g); }
-function bugun() { return tarihYaz(new Date()); }
+const _bugun = () => tarihYaz(new Date());
+function bugun() { return birKez("bugun", _bugun); }
 function saatSimdi() { const d = new Date(); return ikiHane(d.getHours()) + ":" + ikiHane(d.getMinutes()); }
 function gunEkle(s, n) { const d = tarihOku(s); d.setDate(d.getDate() + n); return tarihYaz(d); }
 function aydakiGun(y, m) { return new Date(y, m, 0).getDate(); } // m: 1–12

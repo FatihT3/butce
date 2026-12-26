@@ -345,23 +345,73 @@ TIK["butce-miktar"] = el => {
 };
 
 // ---------- Kayıt ara ----------
-const ARA = { metin: "", tarih: "3ay", tur: "hepsi", hesap: "" };
+const ARA_ILK = { metin: "", tarih: "3ay", tur: "hepsi", hesap: "", grup: "", kalem: "" }; // grup: ekranda "Başlık" (gider grubu)
+const ARA = Object.assign({}, ARA_ILK);
+const ARA_TARIH = [["buay", "Bu dönem"], ["3ay", "Son 3 ay"], ["buyil", "Bu yıl"], ["hepsi", "Tümü"]];
+const ARA_TUR = [["hepsi", "Hepsi"], ["gider", "Gider"], ["gelir", "Gelir"]];
+// Seçimler birbirine uyar: kalem başlığını ve türünü getirir, başlık türü Gider yapar, uymayan seçim kalkar
+function araSec(alan, deger) {
+  ARA[alan] = deger;
+  const b = ARA.kalem && kalemBul(ARA.kalem);
+  if (alan === "kalem" && b) { ARA.grup = b.grup ? b.grup.id : ""; ARA.tur = b.grup ? "gider" : "gelir"; }
+  if (alan === "grup" && deger) { ARA.tur = "gider"; if (b && (!b.grup || b.grup.id !== deger)) ARA.kalem = ""; }
+  if (alan === "tur" && deger === "gelir") ARA.grup = "";
+  if (alan === "tur" && b && deger !== "hepsi" && deger !== (b.grup ? "gider" : "gelir")) ARA.kalem = "";
+}
+// Silinmiş ya da birleştirilmiş hesap, başlık ve kalem seçili kalmasın
+function araDogrula() {
+  if (ARA.hesap && !hesapBul(ARA.hesap)) ARA.hesap = "";
+  if (ARA.grup && !grupBul(ARA.grup)) ARA.grup = "";
+  const b = ARA.kalem && kalemBul(ARA.kalem);
+  if (ARA.kalem && (!b || (ARA.grup && (!b.grup || b.grup.id !== ARA.grup)))) ARA.kalem = "";
+}
+// Gizli ve sabit kalemler sadece kaydı varsa listelenir
+function araKalemleri(l) {
+  const say = kalemKullanim();
+  return l.filter(k => (!k.gizli && !k.sabit) || say[k.id]).sort((a, b) => (say[b.id] || 0) - (say[a.id] || 0));
+}
+function araPaneli(alan) {
+  panelAc(() => {
+    const kutu = (l, baslik) => '<div class="bolum">' + (baslik ? '<div class="bolum-baslik"><span>' + esc(baslik) + "</span></div>" : "") + '<div class="kutu" role="radiogroup">' +
+      l.map(([v, ad, renk]) => secimSatiri(ad, "", ARA[alan] === v, 'data-is="ara-secildi" data-alan="' + alan + '" data-id="' + esc(v) + '"', renk ? renkNokta(renk) : "")).join("") + "</div></div>";
+    if (alan === "tarih") return { baslik: "Tarih", govde: kutu(ARA_TARIH) };
+    if (alan === "hesap") return { baslik: "Hesap", govde: kutu([["", "Tümü"]].concat(tumHesaplar().map(h => [h.id, h.ad]))) };
+    if (alan === "grup") return { baslik: "Başlık", govde: kutu([["", "Tümü"]].concat(giderGruplari().map(g => [g.id, g.ad, grupRengi(g.id)]))) };
+    const tumu = [["", "Tümü"]], kalemler = l => araKalemleri(l).map(k => [k.id, k.ad]), g = ARA.grup && grupBul(ARA.grup);
+    if (g) return { baslik: "Kalem", altBaslik: g.ad, govde: kutu(tumu.concat(kalemler(g.kalemler))) };
+    const bolumler = (ARA.tur === "gelir" ? [] : giderGruplari().map(x => [x.ad, kalemler(x.kalemler)])).concat(ARA.tur === "gider" ? [] : [["Gelir", kalemler(D.kategoriler.gelir)]]);
+    return { baslik: "Kalem", govde: kutu(tumu) + bolumler.filter(x => x[1].length).map(x => kutu(x[1], x[0])).join("") };
+  });
+}
+TIK["ara-sec"] = el => araPaneli(el.dataset.alan);
+TIK["ara-secildi"] = el => { araSec(el.dataset.alan, el.dataset.id); panelKapat(); ciz(); };
+TIK["ara-tur"] = el => { araSec("tur", el.dataset.id); ciz(); };
+TIK["ara-temizle"] = () => { Object.assign(ARA, ARA_ILK); ciz(); };
+// Sadeleştirilmiş metinler hatırlanır: her harfte bütün kayıtlar yeniden çevrilmesin (1.9.7). Aynı metin hep aynı sonucu verir, eskimez.
+const _araMetinleri = new Map();
+function araNormal(s) {
+  let n = _araMetinleri.get(s);
+  if (n === undefined) { if (_araMetinleri.size > 20000) _araMetinleri.clear(); _araMetinleri.set(s, n = normal(s)); }
+  return n;
+}
 ALT_SAYFALAR.ara = function () {
+  araDogrula();
   const bg = bugun();
   const sinir = { "buay": donemBaslangici(buDonemAyi()), "3ay": gunEkle(bg, -92), "buyil": bg.slice(0, 4) + "-01-01", "hepsi": "0000" }[ARA.tarih];
   const n = normal(ARA.metin);
   const l = D.kayitlar.filter(k => k.tarih >= sinir && (ARA.tur === "hepsi" || k.tip === ARA.tur) && (!ARA.hesap || k.hesapId === ARA.hesap) &&
-    (!n || normal(kalemAdi(k) + " " + grupAdi(k) + " " + (k.not || "") + " " + hesapAdi(k.hesapId)).includes(n) || normal(String(k.tutar)).includes(n)))
+    (ARA.kalem ? k.kalemId === ARA.kalem : !ARA.grup || (k.tip === "gider" && k.grupId === ARA.grup)) &&
+    (!n || araNormal(kalemAdi(k) + " " + grupAdi(k) + " " + (k.not || "") + " " + hesapAdi(k.hesapId)).includes(n) || araNormal(String(k.tutar)).includes(n)))
     .sort((a, b) => (b.tarih + (b.saat || "")).localeCompare(a.tarih + (a.saat || "")));
   const gider = l.filter(k => k.tip === "gider").reduce((t, k) => t + k.tutar, 0), gelir = l.filter(k => k.tip === "gelir").reduce((t, k) => t + k.tutar, 0);
   const aylar = new Set(l.map(k => k.tarih.slice(0, 7))).size || 1;
-  const secenek = (ad, alan, liste) => '<label class="cip" style="position:relative">' + esc(liste.find(x => x[0] === ARA[alan])[1]) + " ▾" +
-    '<select data-ara="' + alan + '" aria-label="' + ad + '" style="position:absolute;inset:0;opacity:0">' + liste.map(([v, a]) => '<option value="' + v + '"' + (ARA[alan] === v ? " selected" : "") + ">" + esc(a) + "</option>").join("") + "</select></label>";
+  const adi = (liste, v) => (liste.find(x => x[0] === v) || ["", "Tümü"])[1];
+  const alan = (id, ad, deger, kapali) => '<button type="button" class="ara-alan' + (ARA[id] !== ARA_ILK[id] ? " secili" : "") + '" data-is="ara-sec" data-alan="' + id + '" aria-label="' + esc(ad + ": " + deger) + '"' + (kapali ? " disabled" : "") + ">" +
+    "<span><small>" + ad + "</small><b>" + esc(deger) + "</b></span>" + simge("asagi", "#9AA3B2", 14) + "</button>";
   let html = '<div class="yigin"><div class="girdi" style="border-width:1.5px">' + simge("ara", "#9AA3B2", 20) + '<input id="ara-metin" type="search" aria-label="Kayıt ara" placeholder="Kalem, not, hesap ya da tutar" value="' + esc(ARA.metin) + '" autocomplete="off"></div>' +
-    '<div class="cipler" style="margin:0 -16px;padding:0 16px">' +
-    secenek("Tarih", "tarih", [["buay", "Bu dönem"], ["3ay", "Son 3 ay"], ["buyil", "Bu yıl"], ["hepsi", "Tüm zamanlar"]]) +
-    secenek("Tür", "tur", [["hepsi", "Gelir ve gider"], ["gider", "Gider"], ["gelir", "Gelir"]]) +
-    secenek("Hesap", "hesap", [["", "Tüm hesaplar"]].concat(tumHesaplar().map(h => [h.id, h.ad]))) + "</div>" +
+    '<div class="ara-secimler"><div class="segment" role="group" aria-label="Tür">' + ARA_TUR.map(([v, ad]) => '<button type="button" class="' + (ARA.tur === v ? "secili" : "") + '" aria-pressed="' + (ARA.tur === v) + '" data-is="ara-tur" data-id="' + v + '">' + ad + "</button>").join("") + "</div>" +
+    alan("tarih", "Tarih", adi(ARA_TARIH, ARA.tarih)) + alan("hesap", "Hesap", ARA.hesap ? hesapAdi(ARA.hesap) : "Tümü") +
+    alan("grup", "Başlık", ARA.tur === "gelir" ? "Yok" : ARA.grup ? grupBul(ARA.grup).ad : "Tümü", ARA.tur === "gelir") + alan("kalem", "Kalem", ARA.kalem ? kalemBul(ARA.kalem).kalem.ad : "Tümü") + "</div>" +
     '<div class="kutu ozet-serit"><div><small>Kayıt</small><b>' + l.length + "</b></div>" +
     (ARA.tur !== "gelir" ? '<div><small>Gider</small><b class="gider-renk">' + tl(gider) + "</b></div>" : "") +
     (ARA.tur !== "gider" ? '<div><small>Gelir</small><b class="gelir-renk">' + tl(gelir) + "</b></div>" : "") +
@@ -377,7 +427,8 @@ ALT_SAYFALAR.ara = function () {
     }).join("") + "</div></div>";
   });
   if (!l.length) html += '<div class="kutu bos-durum">Kayıt bulunamadı.</div>';
-  return { baslik: "Kayıt ara", govde: html + "</div>" };
+  const temiz = Object.keys(ARA_ILK).every(a => ARA[a] === ARA_ILK[a]);
+  return { baslik: "Kayıt ara", govde: html + "</div>", sag: temiz ? "" : '<button type="button" class="ara-temizle" data-is="ara-temizle">Temizle</button>' };
 };
 function araKur() {
   document.addEventListener("input", e => {
@@ -388,7 +439,6 @@ function araKur() {
       const i = $("ara-metin"); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (x) {} }
     }
   });
-  document.addEventListener("change", e => { const a = e.target.dataset && e.target.dataset.ara; if (a) { ARA[a] = e.target.value; ciz(); } });
 }
 
 // ---------- Hesap ve borç ayarları ----------

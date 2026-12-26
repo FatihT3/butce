@@ -74,7 +74,7 @@ ALT_SAYFALAR.hesap = function (s) {
 };
 // Aylara göre hareketler (en yeni üstte)
 function hareketListesi(h) {
-  const l = hareketler(h.id).sort((a, b) => (b.tarih + b.saat).localeCompare(a.tarih + a.saat));
+  const l = hareketler(h.id).slice().sort((a, b) => (b.tarih + b.saat).localeCompare(a.tarih + a.saat));
   if (!l.length) return '<div class="kutu bos-durum">Henüz hareket yok.</div>';
   const aylar = {};
   l.forEach(m => { (aylar[m.tarih.slice(0, 7)] = aylar[m.tarih.slice(0, 7)] || []).push(m); });
@@ -341,9 +341,12 @@ function netVarlik(tarih) {
     // O güne kadarki hareketler + o güne kadar alınmış taksitlerin sonraki taksitleri
     // (ileri tarihli ödeme ve tek çekim harcama sayılmaz; karta fazla ödenen para varlık sayılır)
     let b = -bakiye(h, t);
-    const ilkTaksit = {};
-    D.kayitlar.forEach(k => { if (k.hesapId === h.id && k.taksitGrup && k.taksitNo === 1) ilkTaksit[k.taksitGrup] = k.tarih; });
-    D.kayitlar.forEach(k => { if (k.hesapId === h.id && k.taksitGrup && k.tarih > t && ilkTaksit[k.taksitGrup] && ilkTaksit[k.taksitGrup] <= t) b += k.tutar; });
+    const { l: taksitler, ilk: ilkTaksit } = birKez("taksit|" + h.id, () => {
+      const l = D.kayitlar.filter(k => k.hesapId === h.id && k.taksitGrup), ilk = {};
+      l.forEach(k => { if (k.taksitNo === 1) ilk[k.taksitGrup] = k.tarih; });
+      return { l, ilk };
+    });
+    taksitler.forEach(k => { if (k.tarih > t && ilkTaksit[k.taksitGrup] && ilkTaksit[k.taksitGrup] <= t) b += k.tutar; });
     if (b >= 0) kart += b; else hesap -= b;
   });
   D.birikimler.forEach(s => {

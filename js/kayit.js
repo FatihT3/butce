@@ -610,7 +610,7 @@ function iadeGrubu(k) {
 }
 // Düzenlenen iadenin (grubuyla) kayıt kimlikleri
 function duzenlenenIadeler() {
-  const k = F.kayitId ? D.kayitlar.find(x => x.id === F.kayitId) : null;
+  const k = F.kayitId ? kayitBul(F.kayitId) : null;
   return new Set(iadeGrubu(k).map(x => x.id));
 }
 // Mağaza iadesi taksitli harcamanın kendi kartına giriyorsa taksitler (sırayla), değilse null

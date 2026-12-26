@@ -3,7 +3,7 @@
 // Veriyi yükler, ekranı çizer, + düğmesini ve çevrimdışı çalışmayı (service worker) kurar.
 // =====================================================
 
-const SURUM = "1.9.6";
+const SURUM = "1.9.8";
 
 
 // + düğmesi: açık ekrana göre

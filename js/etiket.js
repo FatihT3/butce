@@ -39,7 +39,7 @@ function etiketOzeti(e) {
   let iade = 0;
   D.kayitlar.forEach(i => {
     if (i.tip !== "iade" || !idler.has(i.iadeKayitId)) return;
-    const h = D.kayitlar.find(k => k.id === i.iadeKayitId);
+    const h = kayitBul(i.iadeKayitId);
     iade += i.tutar;
     if (h && gruplar[h.grupId] !== undefined) gruplar[h.grupId] = Math.max(0, gruplar[h.grupId] - i.tutar);
   });

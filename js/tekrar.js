@@ -56,12 +56,11 @@ function tekrarlariUygula() {
       const h = hesapBul(r.hesapId);
       if (!h) return;
       if (r.tip === "gider" && kartMi(h) && h.limit > 0 && kartDurumu(h).kullanilan + r.tutar > h.limit + 0.001) {
-        r.bekleyen = (r.bekleyen || []).concat(t); return;
+        r.bekleyen = (r.bekleyen || []).concat(t); degisti = true; return;
       }
-      tekrarKaydiYaz(r, t);
+      tekrarKaydiYaz(r, t); degisti = true;
     });
     if (r.son !== bg) { r.son = bg; degisti = true; }
-    degisti = true;
   });
   if (degisti) kaydet("tekrarlar", "kayitlar");
 }

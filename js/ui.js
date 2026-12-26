@@ -16,6 +16,7 @@ const SIMGE_YOLLARI = {
   geri: '<path d="M15 5l-7 7 7 7"/>',
   ileri: '<path d="M9 6l6 6-6 6"/>',
   sag: '<path d="M9 6l6 6-6 6"/>',
+  asagi: '<path d="M6 9l6 6 6-6"/>',
   kapat: '<path d="M6 6l12 12M18 6L6 18"/>',
   kart: '<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/>',
   banka: '<path d="M3 10l9-6 9 6M5 10v8M19 10v8M9 10v8M15 10v8M3 20h18"/>',
@@ -80,7 +81,7 @@ function ciz(kaydirmaSifirla) {
   document.body.classList.remove("arti-var");
   sayfa.className = "";
   if (ust) {
-    const s = ALT_SAYFALAR[ust.tip](ust);
+    const s = cizerken(() => ALT_SAYFALAR[ust.tip](ust));
     sayfa.classList.add("alt-sayfa");
     if (s.sabitAlt) sayfa.classList.add("sabit-alt");
     if (s.arti) document.body.classList.add("arti-var");
@@ -90,7 +91,7 @@ function ciz(kaydirmaSifirla) {
       gozDugmesi() + (s.sag || "") + "</div>" + s.govde + (s.sabitAlt ? '<div class="sabit-alt-dugmeler">' + s.sabitAlt + "</div>" : "");
   } else {
     sayfa.classList.add("sekme-sayfa");
-    sayfa.innerHTML = sekmeUstCiz() + (EKRANLAR[UI.sekme] || (() => '<div class="bos-durum">Bu bölüm bir sonraki aşamada gelecek.</div>'))();
+    sayfa.innerHTML = cizerken(() => sekmeUstCiz() + (EKRANLAR[UI.sekme] || (() => '<div class="bos-durum">Bu bölüm bir sonraki aşamada gelecek.</div>'))());
     altMenuCiz();
   }
   seritSigdir();
@@ -153,7 +154,7 @@ function panelTazele(yeni) {
   const kutu = $("panel"), perde = $("perde");
   if (!p) { kutu.classList.remove("acik"); perde.classList.remove("acik"); setTimeout(() => { if (!UI.paneller.length) kutu.innerHTML = ""; }, 260); return; }
   const govdeKaydirma = !yeni && kutu.querySelector(".panel-govde") ? kutu.querySelector(".panel-govde").scrollTop : 0;
-  const t = p.tanim();
+  const t = cizerken(p.tanim);
   kutu.className = "panel" + (t.uzun ? " uzun" : "") + " acik";
   kutu.setAttribute("aria-label", t.baslik);
   kutu.innerHTML =

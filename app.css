@@ -360,3 +360,15 @@ body.alt-sayfada.arti-var #arti { display: flex; bottom: calc(var(--alt) + 24px)
   .gun .m { font-size: 9.5px; letter-spacing: -.3px; }
   .satir .ana small { white-space: normal; }
 }
+
+/* ---------- 1.9.8: Kayıt ara seçimleri (yana kaymaz) ---------- */
+.ara-secimler { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ara-secimler .segment { grid-column: 1 / -1; }
+.ara-secimler .segment button { height: 44px; }
+.ara-alan { min-width: 0; height: 54px; padding: 0 10px 0 12px; border-radius: 12px; border: 1px solid var(--kenar); background: var(--kart); color: var(--yazi); text-align: left; display: flex; align-items: center; gap: 6px; }
+.ara-alan.secili { border-color: var(--vurgu); }
+.ara-alan:disabled { opacity: .5; }
+.ara-alan span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ara-alan small { font-size: 12px; color: var(--soluk); }
+.ara-alan b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ara-temizle { position: absolute; right: 52px; bottom: 6px; height: 44px; padding: 0 4px; border: none; background: none; color: var(--menu-aktif, var(--vurgu)); font-size: 14px; font-weight: 600; }
