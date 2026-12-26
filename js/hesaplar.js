@@ -2,7 +2,7 @@
 // HESAPLAR
 // Liste (başlıklara göre), toplam varlık, kartların "Ödenecek" toplamı.
 // Hesap ayrıntısı (aylara göre hareketler), kart ayrıntısı (ekstre, limit dağılımı, taksitler,
-// sabit "Ekstreyi öde / Asgariyi öde"), bu dönemin harcamaları ve bankayla eşitleme.
+// sabit "Borcu öde / Asgariyi öde"), bu dönemin harcamaları ve bankayla eşitleme.
 // =====================================================
 
 function hesapSimgesi(h) {
@@ -165,7 +165,7 @@ ALT_SAYFALAR.kart = function (s) {
     const tk = kartTaksitleri(h);
     if (tk.aylar.some(a => a.tutar > 0) || tk.devam.length) {
       const enCok = Math.max(...tk.aylar.map(a => a.tutar), 1);
-      html += '<div class="bolum"><div class="bolum-baslik"><span>Bu ay taksitlere giden</span><span class="say" style="color:var(--yazi)">' + tl(tk.buAy) + '</span></div><div class="kutu kutu-ic">' +
+      html += '<div class="bolum"><div class="bolum-baslik"><span>Sıradaki ekstredeki taksitler</span><span class="say" style="color:var(--yazi)">' + tl(tk.buAy) + '</span></div><div class="kutu kutu-ic">' +
         '<div class="cubuk-grafik" role="img" aria-label="Önümüzdeki ekstrelere düşen taksitler">' + tk.aylar.map((a, i) =>
           "<div>" + (a.tutar ? "<em>" + sayi(a.tutar) + "</em>" : "") + '<div class="c' + (i ? " sonra" : "") + '" style="height:' + Math.max(3, a.tutar / enCok * 90) + 'px"></div><small>' + a.etiket + "</small></div>").join("") + "</div></div></div>";
       if (tk.devam.length) html += '<div class="bolum"><div class="bolum-baslik"><span>Devam eden taksitler</span></div><div class="kutu">' + tk.devam.map(d =>
@@ -175,9 +175,11 @@ ALT_SAYFALAR.kart = function (s) {
   html += "</div>";
   // Sabit alt düğmeler
   let alt = "";
-  if (e && e.kalan > 0) {
-    alt = '<button type="button" class="dugme" data-is="kart-ode" data-id="' + h.id + '" data-tutar="' + e.kalan + '"><span>Ekstreyi öde</span><small>' + tl(e.kalan) + "</small></button>";
-    if (e.asgariKalan > 0 && e.asgariKalan < e.kalan) alt += '<button type="button" class="dugme ikincil" data-is="kart-ode" data-id="' + h.id + '" data-tutar="' + e.asgariKalan + '"><span>Asgariyi öde</span><small style="color:var(--soluk)">' + tl(e.asgariKalan) + "</small></button>";
+  // Borcu öde (1.9.5): ekrandaki ekstre (kesilen ödenmemişse onun kalanı, bittiyse sıradaki); ikisi de yoksa kartın bütün borcu
+  const odenecek = (g && g.tutar) || st.kullanilan;
+  if (st.kullanilan > 0) {
+    alt = '<button type="button" class="dugme" data-is="kart-ode" data-id="' + h.id + '" data-tutar="' + odenecek + '"><span>Borcu öde</span><small>' + tl(odenecek) + "</small></button>";
+    if (e && e.asgariKalan > 0 && e.asgariKalan < e.kalan) alt += '<button type="button" class="dugme ikincil" data-is="kart-ode" data-id="' + h.id + '" data-tutar="' + e.asgariKalan + '"><span>Asgariyi öde</span><small style="color:var(--soluk)">' + tl(e.asgariKalan) + "</small></button>";
   }
   return { baslik: h.ad, govde: html, sabitAlt: alt, sag: duzenle };
 };

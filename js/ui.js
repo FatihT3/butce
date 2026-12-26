@@ -93,9 +93,20 @@ function ciz(kaydirmaSifirla) {
     sayfa.innerHTML = sekmeUstCiz() + (EKRANLAR[UI.sekme] || (() => '<div class="bos-durum">Bu bölüm bir sonraki aşamada gelecek.</div>'))();
     altMenuCiz();
   }
+  seritSigdir();
   if (kaydirmaSifirla) window.scrollTo(0, 0);
   // Açık panel varsa onu da tazele
   if (UI.paneller.length) panelTazele();
+}
+
+// Özet şeridindeki tutarlar (Gelir · Gider · Kalan) sığmıyorsa hepsi birlikte küçülür, birbirine girmez (1.9.3)
+function seritSigdir() {
+  document.querySelectorAll("#sayfa .ozet-serit").forEach(s => {
+    const l = [...s.querySelectorAll("b")];
+    l.forEach(b => { b.style.fontSize = b.dataset.boy || (b.dataset.boy = b.style.fontSize || "17px"); });
+    let boy = parseFloat(l[0].style.fontSize);
+    while (boy > 11 && l.some(b => b.scrollWidth > b.parentElement.clientWidth)) { boy -= 0.5; l.forEach(b => { b.style.fontSize = boy + "px"; }); }
+  });
 }
 
 // ---------- Sekmelerin sabit üst barı: sayfa adı + dönem (Takvim ve Özet'te oklarla değişir) ----------
@@ -109,7 +120,7 @@ function sekmeUstBilgi() {
   if (UI.sekme === "ozet") {
     const o = UI.ozet, ar = ozetAraligi();
     const ileriYok = o.mod === "ay" ? ayKaydir(o.ay, 0) >= ayKaydir(buDonemAyi(), 12) : o.yil >= +bugun().slice(0, 4) + 1;
-    return { ad, ana: o.mod === "ay" ? donemAraligi(o.ay).metin : ar.baslik, alt: o.mod === "ay" ? ayYaz(o.ay) : "", kaydir: "ozet-kaydir", ileriYok };
+    return { ad, ana: o.mod === "ay" ? donemAraligi(o.ay).metin : ar.baslik, alt: o.mod === "ay" ? ayYaz(o.ay) : "", kaydir: "ozet-kaydir", ileriYok, bugun: (o.mod === "ay" ? o.ay !== buDonemAyi() : o.yil !== +buDonemAyi().slice(0, 4)) ? "ozet-bugun" : "" };
   }
   const ay = buDonemAyi();
   return { ad, ana: donemAraligi(ay).metin, alt: ayYaz(ay) };
@@ -154,7 +165,40 @@ function panelTazele(yeni) {
   perde.classList.add("acik");
   const g = kutu.querySelector(".panel-govde");
   if (g && govdeKaydirma) g.scrollTop = govdeKaydirma;
+  secilenCipiGoster(kutu);
   if (t.sonra) t.sonra(kutu);
+}
+// Yana kayan sırada seçili çip ekranın dışında kalıyorsa sıra ona kaydırılır (1.9.5). Borcu öde'de kart seçili geliyor
+// ama hesap çoksa sağda kaldığı için seçilmemiş gibi görünüyordu.
+function secilenCipiGoster(kutu) {
+  kutu.querySelectorAll(".cipler").forEach(s => {
+    const c = s.querySelector(".cip.secili");
+    if (!c) return;
+    const a = s.getBoundingClientRect(), b = c.getBoundingClientRect();
+    if (b.left < a.left + 20 || b.right > a.right - 20) s.scrollLeft += b.left + b.width / 2 - (a.left + a.width / 2);
+  });
+}
+// Klavye açıkken panel klavyenin üstünde kalan alana sığar (1.9.4). iPhone klavyeyi sayfanın üstüne açıyor ve sayfanın
+// boyunu değiştirmiyor: panelin altındaki Kaydet klavyenin arkasında kalıyordu.
+function klavyeKur() {
+  const g = window.visualViewport, kok = document.documentElement;
+  if (!g) return;
+  let once = "";
+  const ayarla = () => {
+    const kapali = window.innerHeight - g.height; // klavyenin (ve kaymanın) kapattığı yükseklik
+    const acik = kapali > 120 && g.scale < 1.05;
+    const alt = acik ? Math.max(0, Math.round(kapali - g.offsetTop)) : 0, boy = Math.round(g.height);
+    const hal = acik ? alt + "|" + boy : "";
+    if (hal === once) return;
+    once = hal;
+    kok.classList.toggle("klavye", acik);
+    kok.style.setProperty("--klavye", alt + "px");
+    kok.style.setProperty("--gorunen", boy + "px");
+    const e = document.activeElement;
+    if (acik && e && e.closest && e.closest(".panel-govde")) e.scrollIntoView({ block: "nearest" });
+  };
+  g.addEventListener("resize", ayarla);
+  g.addEventListener("scroll", ayarla);
 }
 function panelKapat() {
   const p = UI.paneller.pop();

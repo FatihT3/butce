@@ -305,6 +305,7 @@ function ileriEtki(h) {
 //   kesimSonraki = true  → kesim günü 00.00'dan sonraki harcamalar yeni ekstreye girer; ekstre bir gün öncesine kadardır.
 //   kesimSonraki = false → kesim günü sonuna kadarki harcamalar kesilen ekstreye girer.
 // Kesimden sonra karta giren para önce kesilen ekstreyi kapatır, fazlası yeni dönemin borcundan düşer.
+// Kesim gününde kartta zaten duran fazla ödeme de yeni dönemin borcundan düşer (1.9.3).
 // Kullanılan limit = ileri tarihli taksitler dahil bütün borç.
 // =====================================================
 function kesimTarihi(h, ay) { return ayaGunKoy(ay, h.kesimGunu); }
@@ -342,23 +343,25 @@ function kartDurumu(h) {
 
   let bakEkstre = h.baslangic || 0, odenen = 0, donemHarcama = 0, sonrakiTaksit = 0, donemGiris = 0, donemBugune = 0;
   const donemKayitlari = [];
+  // Eşitleme hep "bugüne kadar" sayılır: "Kesilen ekstreye" ayarında kesim günü yapılan, ertesi günün tarihini alır (1.9.4)
   hl.forEach(m => {
     if (ekstreyeGirer(h, m, kesim)) { bakEkstre += m.miktar; return; }
     // Kesimden sonraki hareket
     if (m.miktar > 0 && m.tarih <= bg) { odenen += m.miktar; return; }
     if (m.miktar < 0) {
       const kk = kapanisKesimi(h, m.tarih, true);
-      if (kk <= sonrakiKesim) { donemHarcama -= m.miktar; donemKayitlari.push(m); if (m.tarih <= bg) donemBugune -= m.miktar; }
+      if (kk <= sonrakiKesim) { donemHarcama -= m.miktar; donemKayitlari.push(m); if (m.tarih <= bg || m.tur === "esitleme") donemBugune -= m.miktar; }
       else sonrakiTaksit -= m.miktar;
     } else if (m.miktar > 0) {
       // İleri tarihli giriş (taksitlere bölünmüş iade, ileri tarihli ödeme): kendi döneminden düşer (1.9.2)
-      if (kapanisKesimi(h, m.tarih, false) <= sonrakiKesim) donemGiris += m.miktar;
+      if (kapanisKesimi(h, m.tarih, false) <= sonrakiKesim) { donemGiris += m.miktar; if (m.tur === "esitleme") donemBugune -= m.miktar; }
       else sonrakiTaksit -= m.miktar;
     }
   });
   const borc = Math.max(0, y2(-bakEkstre));
   const kalan = Math.max(0, y2(borc - odenen));
-  const fazla = Math.max(0, y2(odenen - borc));
+  const alacak = Math.max(0, y2(bakEkstre)); // kesimde kartta duran fazla ödeme
+  const fazla = Math.max(0, y2(alacak + odenen - borc));
   const asgari = h.asgariOran > 0 ? y2(borc * h.asgariOran / 100) : 0;
   s.ekstre = {
     kesim, sonrakiKesim, sonOdeme, borc, odenen: y2(odenen), kalan, fazla, asgari,

@@ -3,7 +3,7 @@
 // Veriyi yükler, ekranı çizer, + düğmesini ve çevrimdışı çalışmayı (service worker) kurar.
 // =====================================================
 
-const SURUM = "1.9.2";
+const SURUM = "1.9.5";
 
 
 // + düğmesi: açık ekrana göre
@@ -34,6 +34,7 @@ function baslat() {
   $("arti").innerHTML = simge("arti", "#0A1530", 26);
   $("arti").addEventListener("click", artiTiklandi);
   tiklamaKur();
+  klavyeKur();
   girdiKur();
   takvimKaydirmaKur();
   araKur();

@@ -56,11 +56,7 @@ function yedekKur() {
       const eski = v && v.uygulama === "butce";
       if (!v || (v.uygulama !== "sifir-butce" && !eski)) return bildir("Bu dosya bir bütçe yedeği değil.");
       // Ayarlar yedeğe mi uygulamaya mı göre olsun? (renkler, adlar, sıralar, dönem günü, tema…)
-      const yukle = yedegeGore => {
-        if (veriBozuk()) return bozukKurtar(() => eski ? eskiYedekYukle(v, yedegeGore) : yedekBirlestir(v, yedegeGore));
-        const n = eski ? eskiYedekYukle(v, yedegeGore) : yedekBirlestir(v, yedegeGore);
-        ciz(); bildir((n ? n + " kayıt eklendi" : "Yeni kayıt yok, hepsi zaten vardı") + (yedegeGore ? " · ayarlar yedekteki gibi" : ""));
-      };
+      const yukle = yedegeGore => yedekYukle(v, eski, yedegeGore);
       sor("Ayarlar hangisine göre olsun?", "Yedeğe göre: grup renkleri ve adları, sıralar, gizli kalemler, hesap ve kart ayarları, bütçeler, ayın başlangıç günü, tema yedekteki gibi olur. Uygulamaya göre: uygulama olduğu gibi kalır, yedekteki kayıtlar uygulamanın ayarlarına göre eklenir.", [
         { yazi: "Yedeğe göre", is: () => yukle(true) },
         { yazi: "Uygulamaya göre", tur: "ikincil", is: () => yukle(false) }
@@ -68,6 +64,33 @@ function yedekKur() {
     };
     r.readAsText(f);
   });
+}
+
+function yedekYukle(v, eski, yedegeGore) {
+  const birlestir = () => eski ? eskiYedekYukle(v, yedegeGore) : yedekBirlestir(v, yedegeGore);
+  if (veriBozuk()) return bozukKurtar(birlestir);
+  let n;
+  try { n = birlestir(); } catch (e) {
+    if (e instanceof KayitHatasi) throw e; // penceresi kaydet'te açıldı
+    // Dosya beklenmedik biçimde bozuk (1.9.4): yarım birleşen veri bellekten atılır, telefondaki aynen durur
+    console.error(e);
+    veriYukle(); ciz();
+    return sor("Yedek yüklenemedi", "Dosya bozuk ya da eksik olabilir. Telefondaki verilerin olduğu gibi duruyor. Başka bir yedekle dene.", [{ yazi: "Tamam" }]);
+  }
+  ciz(); bildir((n ? n + " kayıt eklendi" : "Yeni kayıt yok, hepsi zaten vardı") + (yedegeGore ? " · ayarlar yedekteki gibi" : ""));
+}
+// Bozulmuş ya da elle değiştirilmiş dosyada eksik olan listeler tamamlanır, boş öğeler atılır (1.9.4). Yoksa yüklenen veri
+// sonraki açılışta "Bazı veriler okunamadı" ekranını çıkarıyordu. Uygulamanın kendi yedeğinde bir şey değişmez.
+function yedekDuzelt(v) {
+  const liste = x => Array.isArray(x) ? x.filter(e => nesneMi(e) && e.id) : [];
+  const adli = l => l.map(x => typeof x.ad === "string" && x.ad ? x : Object.assign({}, x, { ad: "Adsız" }));
+  const y = Object.assign({}, v);
+  if (y.kategoriler) y.kategoriler = { gider: adli(liste(y.kategoriler.gider)).map(g => Object.assign({}, g, { kalemler: adli(liste(g.kalemler)) })), gelir: adli(liste(y.kategoriler.gelir)) };
+  if (y.hesaplar) y.hesaplar = { basliklar: adli(liste(y.hesaplar.basliklar)), hesaplar: adli(liste(y.hesaplar.hesaplar)) };
+  [["borclar", "odemeler"], ["birikimler", "hareketler"]].forEach(([a, alt]) => {
+    if (Array.isArray(y[a])) y[a] = liste(y[a]).map(x => Array.isArray(x[alt]) ? Object.assign({}, x, { [alt]: x[alt].filter(nesneMi) }) : x);
+  });
+  return y;
 }
 
 // ---------- Okunamayan veri (1.8) ----------
@@ -130,6 +153,7 @@ TIK["bozuk-ayrilan"] = () => sor("Okunamayan eski veri", "Uygulamanın okuyamad�
 // gizli kalemler, sıralar, grup renkleri, hesap adları ve kart ayarları, borç/birikim/etiket/tekrar ayarları, bütçeler,
 // işyeri hafızası, uygulama ayarları. Değilse uygulama olduğu gibi kalır, yedekte olup uygulamada olmayanlar eklenir.
 function yedekBirlestir(v, yedegeGore) {
+  v = yedekDuzelt(v);
   let n = 0;
   const diziEkle = (alan, dogrula, guncelle) => {
     if (!Array.isArray(v[alan])) return;
@@ -246,8 +270,13 @@ function yedekBirlestir(v, yedegeGore) {
   diziEkle("tekrarlar", x => sayiMi(x.tutar) && x.baslangic, (r, y) => {
     // Kuralın ayarları yedekteki gibi; işlendiği son gün ve atlanan günler birleşir (aynı gün iki kez yazılmasın)
     const son = [r.son, y.son].filter(Boolean).sort().pop(), atlanan = [...new Set([].concat(r.atlanan || [], y.atlanan || []))];
+    // Kart limiti yetmediği için bekleyen günler de birleşir (1.9.4: önceden eski yedek yüklenince kayboluyordu).
+    // Atlanan, kaydı girilmiş ya da uygulamada sonuçlanmış gün yeniden beklemeye düşmez
+    const bizde = r.bekleyen || [], yedekte = (y.bekleyen || []).filter(t => !r.son || t > r.son);
+    const bekleyen = [...new Set([].concat(bizde, yedekte))].filter(t => !atlanan.includes(t) && !D.kayitlar.some(k => k.tekrarId === r.id && k.tarih === t)).sort();
     Object.keys(r).forEach(k => { if (k !== "id") delete r[k]; });
     Object.assign(r, y, { son, atlanan });
+    if (bekleyen.length) r.bekleyen = bekleyen; else delete r.bekleyen;
   });
   if (!Array.isArray(D.etiketler)) D.etiketler = [];
   diziEkle("etiketler", x => typeof x.ad === "string" && x.ad.trim(), (e, y) => ata(e, y, ["ad", "bas", "bit", "kapali"]));

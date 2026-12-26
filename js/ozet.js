@@ -92,10 +92,13 @@ EKRANLAR.ozet = function () {
     const iyi = tip === "gider" ? yuzde <= 0 : yuzde >= 0;
     fark = ' <span class="' + (iyi ? "gelir-renk" : "gider-renk") + '">' + (yuzde >= 0 ? "▲" : "▼") + " %" + Math.abs(yuzde) + "</span>";
   }
+  // Kalan + geçen dönem (1.9.3: gider/gelir toplamı hemen üstteki sekmede yazdığı için burada tekrar edilmez)
+  const kalan = y2(top.gelir - top.gider), kalanPlan = y2(top.gelir + top.gelirPlan - top.gider - top.giderPlan);
   html += '<div class="kutu kutu-ic"><div class="bilgi-izgara">' +
-    "<div><small>" + (o.mod === "ay" ? "Bu ay " : "Bu yıl ") + (tip === "gider" ? "gider" : "gelir") + "</small><b>" + tl(toplam) + "</b></div>" +
-    "<div><small>" + ar.karsilastir + "</small><b>" + tl(onceki) + fark + "</b></div>" +
-    (plan ? "<div><small>Planlanan</small><b>" + tl(plan) + "</b></div>" : "") + "</div></div>";
+    '<div><small>Kalan</small><b class="' + (kalan < 0 ? "gider-renk" : "") + '">' + tlIsaretli(kalan).replace("+", "") + "</b></div>" +
+    "<div><small>" + ar.karsilastir + " " + (tip === "gider" ? "gider" : "gelir") + "</small><b>" + tl(onceki) + fark + "</b></div>" +
+    (kalanPlan !== kalan ? "<div><small>Planlananlarla kalan</small><b" + (kalanPlan < 0 ? ' class="gider-renk"' : "") + ">" + tlIsaretli(kalanPlan).replace("+", "") + "</b></div>" : "") +
+    (plan ? "<div><small>Planlanan " + (tip === "gider" ? "gider" : "gelir") + "</small><b>" + tl(plan) + "</b></div>" : "") + "</div></div>";
   // Pasta + liste
   if (!dilimler.length) html += '<div class="kutu bos-durum">Bu ' + (o.mod === "ay" ? "dönemde" : "yılda") + " " + (tip === "gider" ? "gider" : "gelir") + " yok.</div>" + (iadeSatir ? '<div class="kutu">' + iadeSatir + "</div>" : "");
   else {
@@ -107,7 +110,7 @@ EKRANLAR.ozet = function () {
       if (butce > 0) {
         const oran = Math.min(1, d.tutar / butce), asti = d.tutar > butce;
         ic += '<span class="ana" style="gap:6px"><span style="display:flex;align-items:baseline;gap:8px"><b style="flex:1">' + esc(d.ad) + '</b><span class="tutar' + (asti ? " uyari-renk" : "") + '">' + sayi(d.tutar) +
-          ' <span class="soluk" style="font-weight:500">/ ' + tl(butce) + '</span></span></span><span class="ilerleme' + (asti ? " asti" : "") + '" role="img" aria-label="Bütçenin yüzde ' + Math.round(d.tutar / butce * 100) + '’i kullanıldı"><div style="width:' + (oran * 100) + '%"></div></span></span>';
+          ' <span class="soluk" style="font-weight:500">/ ' + tl(butce) + '</span></span></span><span class="ilerleme' + (asti ? " asti" : "") + '" role="img" aria-label="Bütçenin yüzde ' + Math.round(d.tutar / butce * 100) + '’i kullanıldı"><div style="width:' + (oran * 100) + '%"></div></span>' + (asti ? '<small class="uyari-renk butce-asti">' + tl(y2(d.tutar - butce)) + " aşıldı</small>" : "") + "</span>";
       } else ic += '<span class="ana"><b>' + esc(d.ad) + '</b></span><span class="tutar">' + tl(d.tutar) + "</span>";
       const acilir = tip === "gider" || o.mod === "ay";
       const ok = !acilir ? "" : '<span class="ozet-ok' + (acik ? " acik" : "") + '">' + simge("sag", "#9AA3B2", 16) + "</span>";
@@ -116,10 +119,6 @@ EKRANLAR.ozet = function () {
         (acik ? ozetAcilim(tip, d.id, ar.bas, ar.son, o.mod === "ay") : "");
     }).join("") + iadeSatir + "</div>";
   }
-  // Kalan
-  const kalan = y2(top.gelir - top.gider), kalanPlan = y2(top.gelir + top.gelirPlan - top.gider - top.giderPlan);
-  html += '<div class="kutu kutu-ic"><div class="bilgi-izgara"><div><small>Kalan</small><b class="' + (kalan < 0 ? "gider-renk" : "") + '" style="font-size:20px">' + tlIsaretli(kalan).replace("+", "") + "</b></div>" +
-    (kalanPlan !== kalan ? "<div><small>Planlananlarla birlikte</small><b>" + tlIsaretli(kalanPlan).replace("+", "") + "</b></div>" : "") + "</div></div>";
   // Kalan borç ve birikim (güncel kurla TL)
   let borc = 0, birikim = 0;
   D.borclar.forEach(b => { if (!borcKapali(b)) borc += tlKarsilik(b.birim, borcKalan(b)) || 0; });
@@ -218,6 +217,7 @@ TIK["ozet-kaydir"] = el => {
   else { if (n > 0 && o.yil >= +bugun().slice(0, 4) + 1) return; o.yil += n; }
   ozetKapat(); ciz();
 };
+TIK["ozet-bugun"] = () => { UI.ozet.ay = buDonemAyi(); UI.ozet.yil = +buDonemAyi().slice(0, 4); ozetKapat(); ciz(); };
 TIK["ozet-iadeler"] = () => {
   const ar = ozetAraligi();
   altSayfaAc({ tip: "ozetIadeler", bas: ar.bas, son: ar.son, baslik: ar.baslik });
